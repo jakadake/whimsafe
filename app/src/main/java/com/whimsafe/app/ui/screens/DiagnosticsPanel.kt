@@ -38,6 +38,7 @@ import com.whimsafe.app.ai.InstalledModelStatus
 import com.whimsafe.app.ai.ModelVerificationStatus
 import com.whimsafe.app.diagnostics.CheckSeverity
 import com.whimsafe.app.diagnostics.HardwareSelfTestReport
+import com.whimsafe.app.domain.SyntheticPersonaType
 import com.whimsafe.app.ui.components.WhimSafeIcons
 import com.whimsafe.app.ui.components.WhimSafeVisualTokens
 import com.whimsafe.app.ui.theme.AmberCaution
@@ -61,11 +62,14 @@ fun DiagnosticsPanel(
     freeStorageMb: Long,
     blackBoxEntryCount: Int,
     blackBoxPreview: String,
+    activeSandboxPersona: SyntheticPersonaType? = null,
     onRunSelfTest: () -> Unit,
     onBuildShareableReport: () -> String,
     onImportModelUri: (Uri, String) -> Unit,
     onDeleteModel: (String) -> Unit,
-    onClearBlackBoxLog: () -> Unit
+    onClearBlackBoxLog: () -> Unit,
+    onEnterSandboxPersona: (SyntheticPersonaType) -> Unit = {},
+    onExitSandboxPersona: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var pendingImportFileName by remember { mutableStateOf<String?>(null) }
@@ -265,6 +269,55 @@ fun DiagnosticsPanel(
                         fontFamily = FontFamily.Monospace,
                         color = OnEmeraldContainer
                     )
+                }
+            }
+        }
+
+        // 4. SYNTHETIC ALPHA STRESS-TEST PERSONAS — ISOLATED SANDBOX (#18)
+        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(WhimSafeIcons.SandboxPersona, contentDescription = null, tint = AmberCaution)
+                        Text("Synthetic Alpha Personas (Sandbox)", style = MaterialTheme.typography.titleMedium)
+                    }
+                    if (activeSandboxPersona != null) {
+                        TextButton(onClick = onExitSandboxPersona) {
+                            Text("Exit Sandbox", color = AmberCaution, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                Text(
+                    "Loads deterministic PII-free stress profiles strictly in memory. Your real encrypted vault is never modified.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                SyntheticPersonaType.entries.forEach { persona ->
+                    val isActive = activeSandboxPersona == persona
+                    OutlinedButton(
+                        onClick = { onEnterSandboxPersona(persona) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = if (isActive) "${persona.title} (Active)" else persona.title,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isActive) AmberCaution else MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = persona.subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -3,6 +3,7 @@
 package com.whimsafe.app.data.repository
 
 import androidx.room.withTransaction
+import com.whimsafe.app.data.backup.VaultSnapshot
 import com.whimsafe.app.data.local.AccountEntity
 import com.whimsafe.app.data.local.AccountType
 import com.whimsafe.app.data.local.BudgetCategoryEntity
@@ -27,6 +28,7 @@ import com.whimsafe.app.domain.CoolOffPolicy
 import com.whimsafe.app.domain.MerchantDictionaryEngine
 import com.whimsafe.app.domain.WhimReconciliationMatch
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import java.util.UUID
 
 /** Summary returned after atomically committing a reconciled statement import (#9 + #10). */
@@ -708,5 +710,67 @@ class FinanceRepository(
                 billsAutoMarkedPaid = billsMarked
             )
         }
+    }
+
+    /**
+     * Reads a consistent, point-in-time [VaultSnapshot] across all financial tables inside a
+     * single SQLCipher transaction plus Tink-encrypted preferences (Phase 2 #16 & #21).
+     *
+     * Security invariant: `user_profile` and local authentication hashes are intentionally
+     * excluded so offline `.whimsafe` backups remain portable across devices without carrying
+     * device-bound Keystore or PBKDF2 login state.
+     */
+    suspend fun exportVaultSnapshot(): VaultSnapshot {
+        val currentSettings = prefs.settingsFlow.first()
+        return db.withTransaction {
+            VaultSnapshot(
+                schemaVersion = VaultSnapshot.CURRENT_SCHEMA_VERSION,
+                exportedAtEpochMs = System.currentTimeMillis(),
+                accounts = db.accountDao().getAllOnce(),
+                transactions = db.transactionDao().getAllOnce(),
+                budgets = db.budgetCategoryDao().getAllOnce(),
+                bills = db.recurringBillDao().getAllOnce(),
+                debts = db.debtDao().getAllOnce(),
+                savingsGoals = db.savingsGoalDao().getAllOnce(),
+                coolOffItems = db.coolOffItemDao().getAllOnce(),
+                merchantRules = db.merchantRuleDao().getAllOnce(),
+                impulseDecisions = db.impulseDecisionDao().getAllOnce(),
+                settings = currentSettings
+            )
+        }
+    }
+
+    /**
+     * Atomically replaces all financial tables inside `db.withTransaction` from a verified
+     * [VaultSnapshot] and restores Tink-encrypted [UserFinanceSettings] (Phase 2 #16).
+     *
+     * Invariants:
+     * - `user_profile` is preserved so the user's local profile & setup completion stay intact.
+     * - If any table write fails, Room rolls back the entire transaction so the vault is never
+     *   left in a half-restored state.
+     */
+    suspend fun restoreFromSnapshot(snapshot: VaultSnapshot) {
+        db.withTransaction {
+            db.merchantRuleDao().clearAll()
+            db.coolOffItemDao().clearAll()
+            db.savingsGoalDao().clearAll()
+            db.transactionDao().clearAll()
+            db.recurringBillDao().clearAll()
+            db.debtDao().clearAll()
+            db.budgetCategoryDao().clearAll()
+            db.impulseDecisionDao().clearAll()
+            db.accountDao().clearAll()
+
+            if (snapshot.accounts.isNotEmpty()) db.accountDao().insertAll(snapshot.accounts)
+            if (snapshot.transactions.isNotEmpty()) db.transactionDao().insertAll(snapshot.transactions)
+            if (snapshot.budgets.isNotEmpty()) db.budgetCategoryDao().insertAll(snapshot.budgets)
+            if (snapshot.bills.isNotEmpty()) db.recurringBillDao().insertAll(snapshot.bills)
+            if (snapshot.debts.isNotEmpty()) db.debtDao().insertAll(snapshot.debts)
+            if (snapshot.savingsGoals.isNotEmpty()) db.savingsGoalDao().insertAll(snapshot.savingsGoals)
+            if (snapshot.coolOffItems.isNotEmpty()) db.coolOffItemDao().insertAll(snapshot.coolOffItems)
+            if (snapshot.merchantRules.isNotEmpty()) db.merchantRuleDao().insertAll(snapshot.merchantRules)
+            if (snapshot.impulseDecisions.isNotEmpty()) db.impulseDecisionDao().insertAll(snapshot.impulseDecisions)
+        }
+        prefs.updateSettings { snapshot.settings }
     }
 }

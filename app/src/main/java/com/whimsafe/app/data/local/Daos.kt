@@ -163,8 +163,14 @@ interface ImpulseDecisionDao {
     @Query("SELECT * FROM impulse_decisions ORDER BY epochMs DESC LIMIT 30")
     fun observeRecent(): Flow<List<ImpulseDecisionEntity>>
 
+    @Query("SELECT * FROM impulse_decisions ORDER BY epochMs DESC")
+    suspend fun getAllOnce(): List<ImpulseDecisionEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(decision: ImpulseDecisionEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(decisions: List<ImpulseDecisionEntity>)
 
     /** Removes a single impulse decision row — used by atomic Undo rollback (#6). */
     @Query("DELETE FROM impulse_decisions WHERE id = :id")
@@ -235,11 +241,17 @@ interface CoolOffItemDao {
     @Query("SELECT * FROM cool_off_items ORDER BY createdEpochMs DESC")
     fun observeAll(): Flow<List<CoolOffItemEntity>>
 
+    @Query("SELECT * FROM cool_off_items ORDER BY createdEpochMs DESC")
+    suspend fun getAllOnce(): List<CoolOffItemEntity>
+
     @Query("SELECT * FROM cool_off_items WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): CoolOffItemEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(item: CoolOffItemEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<CoolOffItemEntity>)
 
     @Update
     suspend fun update(item: CoolOffItemEntity)
@@ -268,6 +280,9 @@ interface MerchantRuleDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(rule: MerchantRuleEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(rules: List<MerchantRuleEntity>)
 
     @Query("UPDATE merchant_rules SET hitCount = hitCount + 1, updatedEpochMs = :nowMs WHERE id = :id")
     suspend fun incrementHitCount(id: Long, nowMs: Long)

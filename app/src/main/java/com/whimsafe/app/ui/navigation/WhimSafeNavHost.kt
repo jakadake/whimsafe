@@ -19,6 +19,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -45,6 +46,7 @@ import com.whimsafe.app.ui.components.ImportReconciliationDialog
 import com.whimsafe.app.ui.components.LocalPrivacyMasked
 import com.whimsafe.app.ui.components.WhimSafeIcons
 import com.whimsafe.app.ui.components.WhimSafeVisualTokens
+import com.whimsafe.app.ui.theme.AmberCaution
 import com.whimsafe.app.ui.screens.AccountsScreen
 import com.whimsafe.app.ui.screens.AiCoachScreen
 import com.whimsafe.app.ui.screens.BudgetsScreen
@@ -142,9 +144,26 @@ fun WhimSafeAppShell(
                                         .padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
+                            if (state.activeSandboxPersona != null) {
+                                Text(
+                                    text = "SANDBOX",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = WhimSafeVisualTokens.DeepBlueHero,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(AmberCaution)
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     },
                     actions = {
+                        if (state.activeSandboxPersona != null) {
+                            TextButton(onClick = viewModel::exitSandboxPersona) {
+                                Text("Exit", color = AmberCaution, fontWeight = FontWeight.Bold)
+                            }
+                        }
                         // Top-Bar Privacy Mask toggle (#4)
                         IconButton(onClick = viewModel::togglePrivacyMask) {
                             Icon(
@@ -265,6 +284,9 @@ fun WhimSafeAppShell(
                         freeStorageMb = state.freeStorageMb,
                         blackBoxEntryCount = state.blackBoxEntryCount,
                         blackBoxPreview = state.blackBoxPreview,
+                        activeSandboxPersona = state.activeSandboxPersona,
+                        pendingRestoreSnapshot = state.pendingRestoreSnapshot,
+                        vaultChecksumProof = state.vaultChecksumProof,
                         onSaveProfile = viewModel::saveUserProfile,
                         onConfirmCycleReset = viewModel::confirmCycleReset,
                         onRunSelfTest = viewModel::runHardwareSelfTest,
@@ -272,6 +294,13 @@ fun WhimSafeAppShell(
                         onImportModelUri = viewModel::importLocalModelUri,
                         onDeleteModel = viewModel::deleteLocalModel,
                         onClearBlackBoxLog = viewModel::clearBlackBoxLog,
+                        onEnterSandboxPersona = viewModel::enterSandboxPersona,
+                        onExitSandboxPersona = viewModel::exitSandboxPersona,
+                        onExportEncryptedBackup = viewModel::exportEncryptedBackup,
+                        onStageEncryptedRestore = viewModel::stageEncryptedRestore,
+                        onConfirmPendingRestore = viewModel::confirmPendingRestore,
+                        onDismissPendingRestore = viewModel::dismissPendingRestore,
+                        onComputeVaultChecksum = viewModel::computeVaultIntegrityChecksum,
                         onLockVault = {
                             viewModel.resetTransientSecurityState()
                             onLockVault()

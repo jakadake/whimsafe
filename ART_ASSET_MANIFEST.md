@@ -39,6 +39,10 @@
 | `ThermalGuard` | `Icons.Default.Thermostat` | `20x20dp` Vector XML | AI Guardrail Pill (`#D97706` amber) | Crisp thermometer emblem signaling active thermal/battery hardware protection. |
 | `Diagnostics` | `Icons.Default.MonitorHeart` | `22x22dp` Vector XML | Hardware Self-Test Card (`#22D3EE`) | Clean pulse waveform inside a rounded frame conveying 1-tap hardware & AI health checks. |
 | `BlackBoxLog` | `Icons.Default.BugReport` | `22x22dp` Vector XML | Black-Box Crash Log (`#0A1628`) | Geometric shielded insect/recorder emblem representing local PII-scrubbed crash capture. |
+| `VaultBackup` | `Icons.Default.Backup` | `22x22dp` Vector XML | Offline Backup Card (`#22D3EE`) | Crisp armored vault capsule with upward export arrow signifying encrypted `.whimsafe` backup. |
+| `VaultRestore` | `Icons.Default.Restore` | `22x22dp` Vector XML | Offline Restore Button (`#CBD5E1`) | Clean counter-clockwise vault restore ring signaling verified atomic recovery. |
+| `SandboxPersona` | `Icons.Default.Science` | `22x22dp` Vector XML | Sandbox Personas Card (`#D97706` amber) | Minimal lab-flask emblem indicating an isolated in-memory alpha stress-test sandbox. |
+| `VaultChecksum` | `Icons.Default.VerifiedUser` | `22x22dp` Vector XML | Zero-Data Checksum Card (`#10B981`) | Geometric verification shield with subtle hash-grid notch representing zero-PII integrity proof. |
 
 ---
 

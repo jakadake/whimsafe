@@ -13,6 +13,7 @@ import com.whimsafe.app.ai.GeneratedBudgetPlan
 import com.whimsafe.app.ai.InstalledModelStatus
 import com.whimsafe.app.ai.LocalAiEngine
 import com.whimsafe.app.ai.StatementAnalysisReport
+import com.whimsafe.app.data.backup.VaultSnapshot
 import com.whimsafe.app.data.local.AccountEntity
 import com.whimsafe.app.data.local.AccountType
 import com.whimsafe.app.data.local.BudgetCategoryEntity
@@ -46,15 +47,24 @@ import com.whimsafe.app.domain.PaydayCountdownCalculator
 import com.whimsafe.app.domain.PaydayCountdownResult
 import com.whimsafe.app.domain.PayoffComparison
 import com.whimsafe.app.domain.ReconciliationPlan
+import com.whimsafe.app.domain.SyntheticPersonaBundle
+import com.whimsafe.app.domain.SyntheticPersonaFactory
+import com.whimsafe.app.domain.SyntheticPersonaType
 import com.whimsafe.app.domain.TransactionReconciler
 import com.whimsafe.app.domain.WhimBalanceCalculator
+import com.whimsafe.app.security.VaultBackupCrypto
+import com.whimsafe.app.security.VaultChecksumProof
+import com.whimsafe.app.security.VaultChecksumService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.util.Arrays
 import kotlin.math.roundToLong
 
 /** Staged CSV/statement import awaiting user confirmation in [ImportReconciliationDialog] (#9 + #10). */
@@ -97,7 +107,11 @@ data class WhimSafeUiState(
     val installedModels: List<InstalledModelStatus> = emptyList(),
     val freeStorageMb: Long = 0L,
     val blackBoxEntryCount: Int = 0,
-    val blackBoxPreview: String = ""
+    val blackBoxPreview: String = "",
+    // Phase 2 Milestone 4 offline backup, sandbox persona, and zero-data checksum state (#16, #18, #21):
+    val activeSandboxPersona: SyntheticPersonaType? = null,
+    val pendingRestoreSnapshot: VaultSnapshot? = null,
+    val vaultChecksumProof: VaultChecksumProof? = null
 )
 
 private data class AiUiBundle(
@@ -125,7 +139,10 @@ private data class DiagnosticsBundle(
     val installedModels: List<InstalledModelStatus> = emptyList(),
     val freeStorageMb: Long = 0L,
     val blackBoxEntryCount: Int = 0,
-    val blackBoxPreview: String = ""
+    val blackBoxPreview: String = "",
+    val activeSandbox: SyntheticPersonaBundle? = null,
+    val pendingRestoreSnapshot: VaultSnapshot? = null,
+    val vaultChecksumProof: VaultChecksumProof? = null
 )
 
 class WhimSafeViewModel(
@@ -148,6 +165,7 @@ class WhimSafeViewModel(
     private val pendingImportPreviewFlow = MutableStateFlow<PendingImportPreview?>(null)
     private val currentDateFlow = MutableStateFlow(LocalDate.now())
     private val diagnosticsBundleFlow = MutableStateFlow(DiagnosticsBundle())
+    private val activeSandboxPersonaFlow = MutableStateFlow<SyntheticPersonaBundle?>(null)
     private val undoTicketManager = UndoTicketManager()
 
     private val aiBundle = combine(
@@ -201,46 +219,60 @@ class WhimSafeViewModel(
         profileAndDecisions,
         aiBundle,
         qolBundle,
-        diagnosticsBundleFlow
+        diagnosticsBundleFlow.combine(activeSandboxPersonaFlow) { diag, sandbox -> diag.copy(activeSandbox = sandbox) }
     ) { core, (decisions, settings, profile), ai, qol, diag ->
-        val paydayCountdown = PaydayCountdownCalculator.compute(qol.currentDate, settings)
-        val effectiveSettings = settings.copy(daysUntilNextPayday = paydayCountdown.effectiveDaysUntilPayday)
+        // Isolated in-memory Sandbox Overlay (#18): when active, project the synthetic persona
+        // across every screen without ever touching the live SQLCipher DB or Tink preferences.
+        val sandbox = diag.activeSandbox
+        val effectiveAccounts = sandbox?.accounts ?: core.accounts
+        val effectiveTransactions = sandbox?.transactions ?: core.transactions
+        val effectiveBudgets = sandbox?.budgets ?: core.budgets
+        val effectiveBills = sandbox?.bills ?: core.bills
+        val effectiveDebts = sandbox?.debts ?: core.debts
+        val effectiveGoals = sandbox?.savingsGoals ?: core.savingsGoals
+        val effectiveCoolOffs = sandbox?.coolOffItems ?: qol.coolOffItems
+        val effectiveMerchantRules = sandbox?.merchantRules ?: qol.merchantRules
+        val effectiveDecisions = sandbox?.impulseDecisions ?: decisions
+        val effectiveBaseSettings = sandbox?.settings ?: settings
+
+        val paydayCountdown = PaydayCountdownCalculator.compute(qol.currentDate, effectiveBaseSettings)
+        val effectiveSettings = effectiveBaseSettings.copy(daysUntilNextPayday = paydayCountdown.effectiveDaysUntilPayday)
 
         val breakdown = WhimBalanceCalculator.calculate(
-            accounts = core.accounts,
-            bills = core.bills,
-            debts = core.debts,
-            budgets = core.budgets,
+            accounts = effectiveAccounts,
+            bills = effectiveBills,
+            debts = effectiveDebts,
+            budgets = effectiveBudgets,
             settings = effectiveSettings,
-            savingsGoals = core.savingsGoals
+            savingsGoals = effectiveGoals
         )
         val cyclePreview = CycleResetEngine.buildPreview(
-            accounts = core.accounts,
-            bills = core.bills,
-            debts = core.debts,
-            budgets = core.budgets,
-            savingsGoals = core.savingsGoals,
+            accounts = effectiveAccounts,
+            bills = effectiveBills,
+            debts = effectiveDebts,
+            budgets = effectiveBudgets,
+            savingsGoals = effectiveGoals,
             settings = effectiveSettings
         )
-        val comparison = DebtPayoffCalculator.compareStrategies(core.debts, ai.extraDebtCents)
+        val comparison = DebtPayoffCalculator.compareStrategies(effectiveDebts, ai.extraDebtCents)
         val leakReport = LeakCatcherEngine.analyze(
-            transactions = core.transactions,
-            budgets = core.budgets,
-            debts = core.debts,
-            impulseDecisions = decisions
+            transactions = effectiveTransactions,
+            budgets = effectiveBudgets,
+            debts = effectiveDebts,
+            impulseDecisions = effectiveDecisions
         )
 
         WhimSafeUiState(
-            accounts = core.accounts,
-            transactions = core.transactions,
-            budgets = core.budgets,
-            bills = core.bills,
-            debts = core.debts,
-            savingsGoals = core.savingsGoals,
-            coolOffItems = qol.coolOffItems,
-            merchantRules = qol.merchantRules,
-            impulseDecisions = decisions,
-            settings = settings,
+            accounts = effectiveAccounts,
+            transactions = effectiveTransactions,
+            budgets = effectiveBudgets,
+            bills = effectiveBills,
+            debts = effectiveDebts,
+            savingsGoals = effectiveGoals,
+            coolOffItems = effectiveCoolOffs,
+            merchantRules = effectiveMerchantRules,
+            impulseDecisions = effectiveDecisions,
+            settings = effectiveBaseSettings,
             userProfile = profile,
             paydayCountdown = paydayCountdown,
             breakdown = breakdown,
@@ -262,7 +294,10 @@ class WhimSafeViewModel(
             installedModels = diag.installedModels,
             freeStorageMb = diag.freeStorageMb,
             blackBoxEntryCount = diag.blackBoxEntryCount,
-            blackBoxPreview = diag.blackBoxPreview
+            blackBoxPreview = diag.blackBoxPreview,
+            activeSandboxPersona = sandbox?.type,
+            pendingRestoreSnapshot = diag.pendingRestoreSnapshot,
+            vaultChecksumProof = diag.vaultChecksumProof
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), WhimSafeUiState())
 
@@ -366,7 +401,114 @@ class WhimSafeViewModel(
      */
     fun resetTransientSecurityState() {
         isPrivacyMaskedFlow.value = false
+        activeSandboxPersonaFlow.value = null
+        diagnosticsBundleFlow.value = diagnosticsBundleFlow.value.copy(pendingRestoreSnapshot = null)
         invalidateUndoState()
+    }
+
+    /** Guards real SQLCipher/Tink mutations while the isolated Sandbox Persona Overlay (#18) is active. */
+    private fun blockIfSandboxActive(): Boolean {
+        if (activeSandboxPersonaFlow.value != null) {
+            statusMessage.value = "Sandbox mode is read-only — tap Exit Sandbox to modify your real vault"
+            return true
+        }
+        return false
+    }
+
+    /** Launches an isolated in-memory Synthetic Alpha Stress-Test Persona (#18) with zero DB writes. */
+    fun enterSandboxPersona(type: SyntheticPersonaType) {
+        viewModelScope.launch {
+            invalidateUndoState()
+            val bundle = withContext(Dispatchers.Default) { SyntheticPersonaFactory.build(type) }
+            activeSandboxPersonaFlow.value = bundle
+            statusMessage.value = "Sandbox active: ${type.title} (real vault untouched)"
+        }
+    }
+
+    /** Exits the Synthetic Sandbox Overlay and immediately restores the real encrypted vault view. */
+    fun exitSandboxPersona() {
+        if (activeSandboxPersonaFlow.value == null) return
+        activeSandboxPersonaFlow.value = null
+        statusMessage.value = "Exited Sandbox — back on your encrypted vault"
+    }
+
+    /**
+     * Exports the real encrypted SQLCipher vault + Tink settings into an offline passphrase-encrypted
+     * `.whimsafe` container (Phase 2 #16). Passphrase chars are zeroed immediately in `finally`.
+     */
+    fun exportEncryptedBackup(passphrase: CharArray, writeBytes: (ByteArray) -> Unit) {
+        if (blockIfSandboxActive()) {
+            Arrays.fill(passphrase, '\u0000')
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val snapshot = repository.exportVaultSnapshot()
+                val encrypted = withContext(Dispatchers.Default) {
+                    VaultBackupCrypto.encryptSnapshot(snapshot, passphrase)
+                }
+                writeBytes(encrypted)
+                statusMessage.value = "Exported encrypted backup (${snapshot.recordCountsSummary()})"
+            } catch (e: Exception) {
+                statusMessage.value = "Backup export failed: ${e.message ?: "check passphrase"}"
+            } finally {
+                Arrays.fill(passphrase, '\u0000')
+            }
+        }
+    }
+
+    /**
+     * Decrypts and verifies a `.whimsafe` archive in memory and stages it for explicit user
+     * confirmation in the Intermediate Restore Preview Dialog before modifying SQLCipher (#16).
+     */
+    fun stageEncryptedRestore(rawBytes: ByteArray, passphrase: CharArray) {
+        if (blockIfSandboxActive()) {
+            Arrays.fill(passphrase, '\u0000')
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val snapshot = withContext(Dispatchers.Default) {
+                    VaultBackupCrypto.decryptSnapshot(rawBytes, passphrase)
+                }
+                diagnosticsBundleFlow.value = diagnosticsBundleFlow.value.copy(pendingRestoreSnapshot = snapshot)
+            } catch (e: Exception) {
+                statusMessage.value = "Restore rejected: ${e.message ?: "invalid passphrase or tampered archive"}"
+            } finally {
+                Arrays.fill(passphrase, '\u0000')
+            }
+        }
+    }
+
+    /** Atomically commits the staged `.whimsafe` snapshot into SQLCipher & Tink preferences (#16). */
+    fun confirmPendingRestore() {
+        val snapshot = diagnosticsBundleFlow.value.pendingRestoreSnapshot ?: return
+        diagnosticsBundleFlow.value = diagnosticsBundleFlow.value.copy(pendingRestoreSnapshot = null)
+        viewModelScope.launch {
+            invalidateUndoState()
+            repository.restoreFromSnapshot(snapshot)
+            computeVaultIntegrityChecksum()
+            statusMessage.value = "Restored vault (${snapshot.recordCountsSummary()})"
+        }
+    }
+
+    fun dismissPendingRestore() {
+        diagnosticsBundleFlow.value = diagnosticsBundleFlow.value.copy(pendingRestoreSnapshot = null)
+    }
+
+    /**
+     * Computes a deterministic, zero-PII SHA-256 vault integrity proof over the real encrypted
+     * vault for offline verification and future Zero-Data Checksum Server sync (Phase 2 #21).
+     */
+    fun computeVaultIntegrityChecksum() {
+        viewModelScope.launch {
+            val snapshot = repository.exportVaultSnapshot()
+            val proof = withContext(Dispatchers.Default) {
+                VaultChecksumService.computeCanonicalProof(snapshot)
+            }
+            diagnosticsBundleFlow.value = diagnosticsBundleFlow.value.copy(vaultChecksumProof = proof)
+            statusMessage.value = "Vault integrity verified (${proof.vaultSha256Hex.take(12)}…)"
+        }
     }
 
     /** Persists the user's Balance Breakdown Waterfall expand/collapse preference (#7). */
@@ -418,7 +560,7 @@ class WhimSafeViewModel(
     }
 
     fun confirmImpulseBuy(itemName: String, amountCents: Long, accountId: Long, accountName: String) {
-        if (amountCents <= 0L) return
+        if (amountCents <= 0L || blockIfSandboxActive()) return
         viewModelScope.launch {
             invalidateUndoState()
             val ticket = repository.recordImpulsePurchase(accountId, itemName, amountCents, accountName)
@@ -431,7 +573,7 @@ class WhimSafeViewModel(
     }
 
     fun resistImpulseBuy(itemName: String, amountCents: Long, accountName: String) {
-        if (amountCents <= 0L) return
+        if (amountCents <= 0L || blockIfSandboxActive()) return
         viewModelScope.launch {
             repository.recordSkippedImpulse(itemName, amountCents, accountName)
             statusMessage.value = "Nice save! Added to your resisted impulse streak."
@@ -440,7 +582,7 @@ class WhimSafeViewModel(
 
     /** Parks an impulse buy in the 24-Hour Cool-Off Wishlist (#2). */
     fun parkImpulseForCoolOff(itemName: String, amountCents: Long, accountId: Long?, accountName: String) {
-        if (amountCents <= 0L) return
+        if (amountCents <= 0L || blockIfSandboxActive()) return
         viewModelScope.launch {
             val id = repository.parkCoolOffItem(itemName, amountCents, accountId, accountName)
             if (id != null) {
@@ -495,6 +637,7 @@ class WhimSafeViewModel(
 
     /** Executes One-Tap Monthly Cycle Reset (#3), invalidating any pending Undo ticket first. */
     fun confirmCycleReset() {
+        if (blockIfSandboxActive()) return
         val preview = uiState.value.cycleResetPreview
         if (!preview.hasChanges) {
             statusMessage.value = "Cycle is already fresh"
@@ -508,6 +651,7 @@ class WhimSafeViewModel(
     }
 
     fun addAccount(name: String, institution: String, type: AccountType, balanceDollars: Double, reservedDollars: Double) {
+        if (blockIfSandboxActive()) return
         viewModelScope.launch {
             repository.addOrUpdateAccount(
                 AccountEntity(
@@ -776,6 +920,7 @@ class WhimSafeViewModel(
     }
 
     fun resetToEmptyState() {
+        if (blockIfSandboxActive()) return
         viewModelScope.launch {
             invalidateUndoState()
             repository.clearAllData()

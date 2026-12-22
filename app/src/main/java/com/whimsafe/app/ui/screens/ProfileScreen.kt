@@ -14,13 +14,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,14 +33,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.whimsafe.app.ai.InstalledModelStatus
+import com.whimsafe.app.data.backup.VaultSnapshot
 import com.whimsafe.app.data.local.UserProfileEntity
 import com.whimsafe.app.diagnostics.HardwareSelfTestReport
 import com.whimsafe.app.domain.CycleResetPreview
 import com.whimsafe.app.domain.InitialSetupStateMachine
 import com.whimsafe.app.domain.PaydayCountdownResult
+import com.whimsafe.app.domain.SyntheticPersonaType
+import com.whimsafe.app.security.VaultBackupCrypto
+import com.whimsafe.app.security.VaultChecksumProof
 import com.whimsafe.app.ui.components.CycleResetConfirmationDialog
+import com.whimsafe.app.ui.components.WhimSafeIcons
+import com.whimsafe.app.ui.components.WhimSafeVisualTokens
+import com.whimsafe.app.ui.theme.AmberCaution
+import com.whimsafe.app.ui.theme.CoralDanger
+import com.whimsafe.app.ui.theme.EmeraldPrimary
 import java.io.File
 
 @Composable
@@ -50,6 +66,9 @@ fun ProfileScreen(
     freeStorageMb: Long = 0L,
     blackBoxEntryCount: Int = 0,
     blackBoxPreview: String = "",
+    activeSandboxPersona: SyntheticPersonaType? = null,
+    pendingRestoreSnapshot: VaultSnapshot? = null,
+    vaultChecksumProof: VaultChecksumProof? = null,
     onSaveProfile: (UserProfileEntity) -> Unit,
     onConfirmCycleReset: () -> Unit = {},
     onRunSelfTest: () -> Unit = {},
@@ -57,11 +76,25 @@ fun ProfileScreen(
     onImportModelUri: (Uri, String) -> Unit = { _, _ -> },
     onDeleteModel: (String) -> Unit = {},
     onClearBlackBoxLog: () -> Unit = {},
+    onEnterSandboxPersona: (SyntheticPersonaType) -> Unit = {},
+    onExitSandboxPersona: () -> Unit = {},
+    onExportEncryptedBackup: (CharArray, (ByteArray) -> Unit) -> Unit = { _, _ -> },
+    onStageEncryptedRestore: (ByteArray, CharArray) -> Unit = { _, _ -> },
+    onConfirmPendingRestore: () -> Unit = {},
+    onDismissPendingRestore: () -> Unit = {},
+    onComputeVaultChecksum: () -> Unit = {},
     onLockVault: () -> Unit
 ) {
     val context = LocalContext.current
     var showCycleResetDialog by remember { mutableStateOf(false) }
     var showAlphaDiagnostics by remember { mutableStateOf(false) }
+    var showExportBackupDialog by remember { mutableStateOf(false) }
+    var showRestorePassphraseDialog by remember { mutableStateOf(false) }
+    var pendingRestoreBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var pendingExportBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var backupPassphrase by remember { mutableStateOf("") }
+    var backupPassphraseConfirm by remember { mutableStateOf("") }
+    var backupError by remember { mutableStateOf<String?>(null) }
     var fullName by remember(profile?.fullName) { mutableStateOf(profile?.fullName ?: "") }
     var dob by remember(profile?.dateOfBirthIso) { mutableStateOf(profile?.dateOfBirthIso ?: "") }
     var street by remember(profile?.streetAddress) { mutableStateOf(profile?.streetAddress ?: "") }
@@ -77,6 +110,34 @@ fun ProfileScreen(
             val dest = File(dir, "avatar.jpg")
             context.contentResolver.openInputStream(uri)?.use { dest.writeBytes(it.readNBytes(2 * 1024 * 1024)) }
             photoPath = dest.canonicalPath
+        }
+    }
+
+    // SAF launcher for saving passphrase-encrypted `.whimsafe` offline backup (#16)
+    val backupSaveLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri: Uri? ->
+        val bytes = pendingExportBytes
+        pendingExportBytes = null
+        if (uri != null && bytes != null) {
+            context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+        }
+    }
+
+    // SAF launcher for opening a `.whimsafe` archive before passphrase entry (#16)
+    val backupOpenLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val bytes = context.contentResolver.openInputStream(uri)?.use {
+                it.readNBytes(VaultBackupCrypto.MAX_BACKUP_BYTES)
+            }
+            if (bytes != null && bytes.isNotEmpty()) {
+                pendingRestoreBytes = bytes
+                backupPassphrase = ""
+                backupError = null
+                showRestorePassphraseDialog = true
+            }
         }
     }
 
@@ -157,7 +218,85 @@ fun ProfileScreen(
                 }
             }
         }
-        // Alpha Tester Diagnostics toggle (#15, #17, #20)
+        // Encrypted Offline Backup & Restore (.whimsafe) card (#16)
+        item {
+            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(WhimSafeIcons.VaultBackup, contentDescription = null, tint = WhimSafeVisualTokens.CyanAccent)
+                        Text("Encrypted Offline Backup (.whimsafe)", style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text(
+                        "AES-256-GCM + 210,000-iteration PBKDF2-HMAC-SHA256. Zero cloud upload — store your file on USB, Drive, or local storage.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "Warning: Passphrases are never stored or recoverable. Losing your backup passphrase permanently locks the archive.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AmberCaution,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = {
+                                backupPassphrase = ""
+                                backupPassphraseConfirm = ""
+                                backupError = null
+                                showExportBackupDialog = true
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Export .whimsafe")
+                        }
+                        OutlinedButton(
+                            onClick = { backupOpenLauncher.launch(arrayOf("application/octet-stream", "*/*")) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(WhimSafeIcons.VaultRestore, contentDescription = null)
+                            Text(" Restore", maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+        // Zero-Data Vault Integrity Checksum card (#21)
+        item {
+            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(WhimSafeIcons.VaultChecksum, contentDescription = null, tint = EmeraldPrimary)
+                        Text("Zero-Data Vault Integrity Checksum", style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text(
+                        "Computes a deterministic SHA-256 proof of your financial tables with zero PII, ready for future Zero-Data Auth & Checksum Server sync.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    vaultChecksumProof?.let { proof ->
+                        Text(
+                            text = "SHA-256: ${proof.vaultSha256Hex.take(24)}… (${proof.totalRecordCount} records, v${proof.schemaVersion})",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = EmeraldPrimary
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onComputeVaultChecksum,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Verify Integrity")
+                    }
+                }
+            }
+        }
+        // Alpha Tester Diagnostics toggle (#15, #17, #18, #20)
         item {
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
                 Row(
@@ -168,7 +307,7 @@ fun ProfileScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Alpha Tester Diagnostics", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "Hardware Self-Test, Local Model Manager & Black-Box Crash Log",
+                            "Hardware Self-Test, Local Model Manager, Synthetic Sandbox & Black-Box Log",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -186,11 +325,14 @@ fun ProfileScreen(
                     freeStorageMb = freeStorageMb,
                     blackBoxEntryCount = blackBoxEntryCount,
                     blackBoxPreview = blackBoxPreview,
+                    activeSandboxPersona = activeSandboxPersona,
                     onRunSelfTest = onRunSelfTest,
                     onBuildShareableReport = onBuildShareableReport,
                     onImportModelUri = onImportModelUri,
                     onDeleteModel = onDeleteModel,
-                    onClearBlackBoxLog = onClearBlackBoxLog
+                    onClearBlackBoxLog = onClearBlackBoxLog,
+                    onEnterSandboxPersona = onEnterSandboxPersona,
+                    onExitSandboxPersona = onExitSandboxPersona
                 )
             }
         }
@@ -204,6 +346,140 @@ fun ProfileScreen(
                 showCycleResetDialog = false
             },
             onDismiss = { showCycleResetDialog = false }
+        )
+    }
+
+    // Export Passphrase Dialog (#16)
+    if (showExportBackupDialog) {
+        AlertDialog(
+            onDismissRequest = { showExportBackupDialog = false },
+            title = { Text("Create Encrypted .whimsafe Backup") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Choose a strong passphrase (min ${VaultBackupCrypto.MIN_PASSPHRASE_LENGTH} chars). It cannot be recovered if lost.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AmberCaution
+                    )
+                    OutlinedTextField(
+                        value = backupPassphrase,
+                        onValueChange = { backupPassphrase = it; backupError = null },
+                        label = { Text("Backup Passphrase") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = backupPassphraseConfirm,
+                        onValueChange = { backupPassphraseConfirm = it; backupError = null },
+                        label = { Text("Confirm Passphrase") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    backupError?.let {
+                        Text(it, color = CoralDanger, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val chars = backupPassphrase.toCharArray()
+                    val err = VaultBackupCrypto.validatePassphrase(chars)
+                    when {
+                        err != null -> backupError = err
+                        backupPassphrase != backupPassphraseConfirm -> backupError = "Passphrases do not match."
+                        else -> {
+                            showExportBackupDialog = false
+                            backupPassphrase = ""
+                            backupPassphraseConfirm = ""
+                            onExportEncryptedBackup(chars) { encryptedBytes ->
+                                pendingExportBytes = encryptedBytes
+                                backupSaveLauncher.launch("whimsafe-backup.whimsafe")
+                            }
+                        }
+                    }
+                }) { Text("Encrypt & Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExportBackupDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    // Restore Passphrase Dialog (#16)
+    if (showRestorePassphraseDialog && pendingRestoreBytes != null) {
+        AlertDialog(
+            onDismissRequest = {
+                showRestorePassphraseDialog = false
+                pendingRestoreBytes = null
+            },
+            title = { Text("Unlock .whimsafe Backup") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Enter the backup passphrase to verify integrity and preview records before replacing your local vault.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = backupPassphrase,
+                        onValueChange = { backupPassphrase = it; backupError = null },
+                        label = { Text("Backup Passphrase") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    backupError?.let {
+                        Text(it, color = CoralDanger, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val raw = pendingRestoreBytes ?: return@Button
+                    val chars = backupPassphrase.toCharArray()
+                    showRestorePassphraseDialog = false
+                    pendingRestoreBytes = null
+                    backupPassphrase = ""
+                    onStageEncryptedRestore(raw, chars)
+                }) { Text("Verify & Preview") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showRestorePassphraseDialog = false
+                    pendingRestoreBytes = null
+                }) { Text("Cancel") }
+            }
+        )
+    }
+
+    // Intermediate Restore Preview Confirmation Dialog (#16)
+    pendingRestoreSnapshot?.let { snap ->
+        AlertDialog(
+            onDismissRequest = onDismissPendingRestore,
+            title = { Text("Confirm Vault Restore") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Archive signature & SHA-256 verified (Schema v${snap.schemaVersion}).",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = EmeraldPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(snap.recordCountsSummary(), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Confirming will atomically replace your current financial accounts, transactions, bills, budgets, and debts while keeping your local user profile.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = onConfirmPendingRestore) { Text("Replace Vault") }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissPendingRestore) { Text("Cancel") }
+            }
         )
     }
 }

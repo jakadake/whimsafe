@@ -1,0 +1,118 @@
+<!-- Copyright (c) 2026 Jacob Haapoja. Created 2026-12-03. All rights reserved. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>WhimSafe Alpha Phase 2 — Milestone 4 &amp; Full Regression QA Report</title>
+<style>
+  @page { size: letter; margin: 0.55in; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; color: #0F172A; background: #FFFFFF; margin: 0; font-size: 10pt; line-height: 1.45; }
+  .hero { background: #0B1D3A; color: #F8FAFC; padding: 20px 24px; border-radius: 10px; border-bottom: 4px solid #22D3EE; margin-bottom: 18px; }
+  .hero h1 { margin: 0 0 6px 0; font-size: 18pt; letter-spacing: -0.3px; }
+  .hero .sub { color: #CBD5E1; font-size: 9.5pt; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 8pt; font-weight: 700; }
+  .pass { background: #DCFCE7; color: #166534; }
+  .cyan { background: #CFFAFE; color: #0E7490; }
+  .grid { display: flex; gap: 10px; margin-bottom: 16px; }
+  .kpi { flex: 1; border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px 12px; background: #F8FAFC; }
+  .kpi .num { font-size: 16pt; font-weight: 700; color: #0B1D3A; }
+  .kpi .lbl { font-size: 8pt; color: #475569; text-transform: uppercase; letter-spacing: 0.4px; }
+  h2 { color: #0B1D3A; font-size: 12pt; border-bottom: 2px solid #CBD5E1; padding-bottom: 4px; margin: 16px 0 8px 0; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 9pt; }
+  th { background: #0B1D3A; color: #F8FAFC; text-align: left; padding: 6px 8px; font-weight: 600; }
+  td { border-bottom: 1px solid #E2E8F0; padding: 6px 8px; vertical-align: top; }
+  tr:nth-child(even) td { background: #F8FAFC; }
+  .mono { font-family: Consolas, monospace; font-size: 8.5pt; }
+  .footer { margin-top: 18px; font-size: 8pt; color: #64748B; text-align: center; border-top: 1px solid #CBD5E1; padding-top: 8px; }
+</style>
+</head>
+<body>
+  <div class="hero">
+    <h1>WhimSafe Alpha Phase 2 — Milestone 4 &amp; Final QA Report</h1>
+    <div class="sub">
+      Branch: <span class="mono">v2.0.0-alpha2-dev</span> (versionCode = 2) &bull; Owner: Jacob Haapoja &bull;
+      Build Stack: JDK 21.0.13.1 LTS / AGP 9.1.1 / Gradle 9.3.1 / Room 2.8.5 / SQLCipher 4.20.0 / Tink 1.24.0
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="kpi"><div class="num">26 / 26</div><div class="lbl">JUnit 4 Suites Passed</div></div>
+    <div class="kpi"><div class="num">111 / 111</div><div class="lbl">Unit &amp; E2E Tests Green</div></div>
+    <div class="kpi"><div class="num">21 / 21</div><div class="lbl">Phase 2 Features Complete</div></div>
+    <div class="kpi"><div class="num">0</div><div class="lbl">Audit &amp; Security Issues</div></div>
+  </div>
+
+  <h2>1. Milestone 4 Scope Delivered (#16, #18, #21)</h2>
+  <table>
+    <tr><th>ID</th><th>Feature</th><th>Core Modules &amp; Security Guarantees</th><th>Status</th></tr>
+    <tr>
+      <td><strong>#16</strong></td>
+      <td>Encrypted Offline Vault Backup &amp; Restore (<span class="mono">.whimsafe</span>)</td>
+      <td><span class="mono">VaultSnapshotCodec</span> (zero-dep RFC-8259 JSON), <span class="mono">VaultBackupCrypto</span> (<span class="mono">WHMSF01</span> binary header, 210k PBKDF2-HMAC-SHA256, AES-256-GCM + AAD, GZIP 50 MB bomb guard, inner SHA-256, heap zeroing), atomic <span class="mono">FinanceRepository</span> export/restore, SAF export/restore + Intermediate Preview Dialog in <span class="mono">ProfileScreen</span>.</td>
+      <td><span class="badge pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td><strong>#18</strong></td>
+      <td>Synthetic Alpha Stress-Test Personas (Isolated Sandbox)</td>
+      <td><span class="mono">SyntheticPersonaFactory</span> (4 deterministic PII-free profiles: Paycheck-to-Paycheck, Predatory High-APR Debt, Overdrawn Checking, 5,000-Tx Stress), strictly in-memory <span class="mono">WhimSafeViewModel</span> overlay with write guards, amber <span class="mono">SANDBOX</span> top-bar badge + 1-tap Exit, cleared on vault lock.</td>
+      <td><span class="badge pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td><strong>#21</strong></td>
+      <td>Zero-Data Auth &amp; Vault-Checksum Server Architecture</td>
+      <td><span class="mono">VaultChecksumService</span> (canonical PK-sorted SHA-256 &amp; HMAC-SHA256 proofs, constant-time <span class="mono">MessageDigest.isEqual</span>), <span class="mono">ZeroDataAuthChecksumApi</span> / offline stub, <span class="mono">ProfileScreen</span> Integrity Card, and <span class="mono">docs/ZERO_DATA_SERVER_SPEC.md</span>.</td>
+      <td><span class="badge pass">PASS</span></td>
+    </tr>
+  </table>
+
+  <h2>2. Milestone 4 Three-Round + E2E Test Matrix</h2>
+  <table>
+    <tr><th>Suite</th><th>Round</th><th>Key Scenarios Verified</th><th>Result</th></tr>
+    <tr>
+      <td class="mono">Milestone4IntendedUseTest</td>
+      <td>Round 1 — Intended Use</td>
+      <td>Lossless <span class="mono">.whimsafe</span> round-trip across all 9 financial tables + Tink settings; deterministic zero-PII SHA-256/HMAC proof + offline stub; all 4 synthetic personas; passphrase validation.</td>
+      <td><span class="badge pass">4 / 4 PASS</span></td>
+    </tr>
+    <tr>
+      <td class="mono">Milestone4EdgeCasesTest</td>
+      <td>Round 2 — Edge Cases</td>
+      <td>Empty vault backup/restore; Unicode, quotes, backslashes &amp; newlines in JSON codec; Overdrawn persona <span class="mono">$0</span> clamping + <span class="mono">WAIT_NO</span>; 5,000-tx build + Leak Catcher under 1.5s; null remote checksum -> <span class="mono">NOT_REGISTERED</span>.</td>
+      <td><span class="badge pass">5 / 5 PASS</span></td>
+    </tr>
+    <tr>
+      <td class="mono">Milestone4AdversarialTest</td>
+      <td>Round 3 — Adversarial</td>
+      <td>Short/blank passphrase rejection; wrong passphrase -> <span class="mono">SecurityException</span>; 1-byte ciphertext flip, 1-byte salt/AAD tamper &amp; bad magic -> <span class="mono">SecurityException</span>; future schema v99 rejection; 1-cent tamper -> <span class="mono">DRIFT_DETECTED</span>.</td>
+      <td><span class="badge pass">5 / 5 PASS</span></td>
+    </tr>
+    <tr>
+      <td class="mono">Milestone4EndToEndFlowTest</td>
+      <td>End-to-End Integration</td>
+      <td>Paycheck-to-Paycheck persona -> pre-export Zero-Data Checksum -> <span class="mono">.whimsafe</span> encrypt -> new-device decrypt -> checksum <span class="mono">MATCHED</span> -> cent-identical <span class="mono">$48.00</span> Whim Balance.</td>
+      <td><span class="badge pass">1 / 1 PASS</span></td>
+    </tr>
+  </table>
+
+  <h2>3. Full Alpha Phase 2 Regression Summary (Milestones 1–4 + Alpha Kit 1 Baseline)</h2>
+  <table>
+    <tr><th>Phase / Milestone</th><th>Backlog Items</th><th>Test Suites</th><th>Status</th></tr>
+    <tr><td>Alpha Kit 1 Frozen Baseline</td><td>Core Vault, Biometrics, PII Anonymizer, Whim/Debt Math</td><td>10 suites (42 tests)</td><td><span class="badge pass">ALL GREEN</span></td></tr>
+    <tr><td>Milestone 1 (Section 2A QoL)</td><td>#1–#8 (Quick Chips, Cool-Off, Cycle Reset, Privacy Mask, Payday, Undo, Waterfall, AI Chips)</td><td>4 suites (24 tests)</td><td><span class="badge pass">ALL GREEN</span></td></tr>
+    <tr><td>Milestone 2 (Reconciliation &amp; Leaks)</td><td>#9–#11, #19 (Reconciler, Smart Bill Match, Leak Catcher, Merchant Dictionary)</td><td>4 suites (16 tests)</td><td><span class="badge pass">ALL GREEN</span></td></tr>
+    <tr><td>Milestone 3 (Local AI &amp; Telemetry)</td><td>#12–#15, #17, #20 (Benchmark Report, Small AI, Router, Self-Test, Model Mgr, Black-Box)</td><td>4 suites (14 tests)</td><td><span class="badge pass">ALL GREEN</span></td></tr>
+    <tr><td>Milestone 4 (Backup, Sandbox &amp; Checksum)</td><td>#16, #18, #21 (<span class="mono">.whimsafe</span> Backup, 4 Sandbox Personas, Zero-Data Checksum)</td><td>4 suites (15 tests)</td><td><span class="badge pass">ALL GREEN</span></td></tr>
+  </table>
+
+  <h2>4. Pre-Test Static Security, Parity &amp; Packaging Audit</h2>
+  <ul>
+    <li><strong>Manifest &amp; Runtime Hardening:</strong> Zero <span class="mono">INTERNET</span> permission, <span class="mono">FLAG_SECURE</span> active, <span class="mono">allowBackup="false"</span>, <span class="mono">usesCleartextTraffic="false"</span>, <span class="mono">PRAGMA secure_delete = ON</span>, explicit Room migrations (<span class="mono">v1->v5</span>), zero <span class="mono">android.util.Log</span> calls in main sources.</li>
+    <li><strong>Copyright &amp; Asset Parity:</strong> 100% of Kotlin sources (87 files including M4 tests) and living docs carry Jacob Haapoja's 2026 copyright header; 30/30 <span class="mono">WhimSafeIcons</span> cataloged 1:1 in <span class="mono">ART_ASSET_MANIFEST.md</span>.</li>
+    <li><strong>Artifacts Verified:</strong> Debug APK (<span class="mono">app-debug.apk</span>, 142.1 MB), PII-free <span class="mono">WhimSafe-Diagnostic-Benchmark-Report.md</span> (26 suites / 111 tests), and <span class="mono">G:</span> reference directory verified completely untouched.</li>
+  </ul>
+
+  <div class="footer">
+    Copyright &copy; 2026 Jacob Haapoja. Created 2026-12-03. All rights reserved. &bull; WhimSafe Alpha Phase 2 Final QA Deliverable
+  </div>
+</body>
+</html>

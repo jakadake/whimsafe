@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
@@ -22,8 +23,11 @@ import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Thermostat
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
@@ -112,4 +116,10 @@ object WhimSafeIcons {
     val ThermalGuard: ImageVector = Icons.Default.Thermostat
     val Diagnostics: ImageVector = Icons.Default.MonitorHeart
     val BlackBoxLog: ImageVector = Icons.Default.BugReport
+
+    // Phase 2 Milestone 4 semantic icons (#16, #18, #21)
+    val VaultBackup: ImageVector = Icons.Default.Backup
+    val VaultRestore: ImageVector = Icons.Default.Restore
+    val SandboxPersona: ImageVector = Icons.Default.Science
+    val VaultChecksum: ImageVector = Icons.Default.VerifiedUser
 }
