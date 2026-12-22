@@ -18,6 +18,13 @@ class Converters {
 
     @TypeConverter fun fromTransactionType(value: TransactionType): String = value.name
     @TypeConverter fun toTransactionType(value: String): TransactionType = TransactionType.valueOf(value)
+
+    @TypeConverter fun fromCoolOffStatus(value: CoolOffStatus): String = value.name
+
+    /** Safe enum deserialization so corrupted or future status values fail-safe to PENDING. */
+    @TypeConverter
+    fun toCoolOffStatus(value: String): CoolOffStatus =
+        runCatching { CoolOffStatus.valueOf(value) }.getOrDefault(CoolOffStatus.PENDING)
 }
 
 @Database(
@@ -29,9 +36,10 @@ class Converters {
         DebtEntity::class,
         ImpulseDecisionEntity::class,
         UserProfileEntity::class,
-        SavingsGoalEntity::class
+        SavingsGoalEntity::class,
+        CoolOffItemEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -44,6 +52,7 @@ abstract class WhimSafeDatabase : RoomDatabase() {
     abstract fun impulseDecisionDao(): ImpulseDecisionDao
     abstract fun userProfileDao(): UserProfileDao
     abstract fun savingsGoalDao(): SavingsGoalDao
+    abstract fun coolOffItemDao(): CoolOffItemDao
 
     companion object {
         @Volatile private var INSTANCE: WhimSafeDatabase? = null
@@ -79,6 +88,28 @@ abstract class WhimSafeDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Explicit non-destructive Room migration v3 -> v4 (Phase 2 Milestone 1).
+         * Adds the `cool_off_items` table for the 24-Hour Cool-Off Wishlist (#2).
+         * Column types and nullability match [CoolOffItemEntity] 1:1.
+         */
+        val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `cool_off_items` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`itemName` TEXT NOT NULL, " +
+                        "`amountCents` INTEGER NOT NULL, " +
+                        "`recommendedAccountId` INTEGER, " +
+                        "`recommendedAccountName` TEXT NOT NULL, " +
+                        "`createdEpochMs` INTEGER NOT NULL, " +
+                        "`expiresEpochMs` INTEGER NOT NULL, " +
+                        "`status` TEXT NOT NULL, " +
+                        "`resolvedEpochMs` INTEGER)"
+                )
+            }
+        }
+
         private fun buildEncryptedDatabase(appContext: Context): WhimSafeDatabase {
             appContext.deleteDatabase("whimsafe.db") // Remove any legacy unencrypted DB
             System.loadLibrary("sqlcipher")
@@ -92,7 +123,7 @@ abstract class WhimSafeDatabase : RoomDatabase() {
                     "whimsafe_encrypted.db"
                 )
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .addCallback(object : RoomDatabase.Callback() {
                         override fun onOpen(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                             super.onOpen(db)

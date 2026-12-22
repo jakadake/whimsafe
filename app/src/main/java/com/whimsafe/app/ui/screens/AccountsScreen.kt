@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.whimsafe.app.data.local.AccountEntity
 import com.whimsafe.app.data.local.AccountType
 import com.whimsafe.app.ui.components.SectionHeader
-import com.whimsafe.app.ui.components.formatCurrency
+import com.whimsafe.app.ui.components.maskedCurrency
 import com.whimsafe.app.ui.theme.CoralDanger
 import com.whimsafe.app.ui.theme.EmeraldPrimary
 import com.whimsafe.app.ui.viewmodel.WhimSafeUiState
@@ -111,7 +111,7 @@ fun AccountsScreen(
                         )
                         if (account.reservedCents > 0L) {
                             Text(
-                                text = "Protected reserve: ${formatCurrency(account.reservedCents)}",
+                                text = "Protected reserve: ${maskedCurrency(account.reservedCents)}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -119,7 +119,7 @@ fun AccountsScreen(
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            text = formatCurrency(account.balanceCents),
+                            text = maskedCurrency(account.balanceCents),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = if (account.type == AccountType.CREDIT_CARD) CoralDanger else EmeraldPrimary

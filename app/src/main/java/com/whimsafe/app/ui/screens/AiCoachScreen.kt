@@ -10,11 +10,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -25,12 +29,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.whimsafe.app.ai.AiStarterPrompts
 import com.whimsafe.app.ai.BudgetStrategy
 import com.whimsafe.app.ui.components.SectionHeader
-import com.whimsafe.app.ui.components.formatCurrency
+import com.whimsafe.app.ui.components.WhimSafeIcons
+import com.whimsafe.app.ui.components.WhimSafeVisualTokens
+import com.whimsafe.app.ui.components.maskedCurrency
 import com.whimsafe.app.ui.theme.EmeraldContainer
 import com.whimsafe.app.ui.theme.OnEmeraldContainer
 import com.whimsafe.app.ui.viewmodel.WhimSafeUiState
@@ -121,7 +129,7 @@ fun AiCoachScreen(
                         plan.categories.forEach { cat ->
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("${cat.name} (${cat.group.name})", style = MaterialTheme.typography.labelMedium)
-                                Text(formatCurrency(cat.monthlyLimitCents), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                Text(maskedCurrency(cat.monthlyLimitCents), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                             }
                         }
                         Text(
@@ -183,11 +191,45 @@ fun AiCoachScreen(
             }
         }
 
-        // 4. QUICK LOCAL Q&A
+        // 4. QUICK LOCAL Q&A (#8 Tap-to-Ask Starter Chips)
         item {
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionHeader("Ask Local AI Coach", "Try: 'Can I afford a $95 jacket?' or 'Where am I leaking money?'")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            SectionHeader("Ask Local AI Coach", "Tap a starter chip or ask any offline question")
+                        }
+                        Text(
+                            text = "<10ms offline",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = WhimSafeVisualTokens.CyanAccent
+                        )
+                    }
+                    // #8 Horizontally scrollable Tap-to-Ask Starter Chips
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(AiStarterPrompts.ALL, key = { it.id }) { chip ->
+                            AssistChip(
+                                onClick = { onAskQuestion(chip.prompt) },
+                                enabled = !state.isAiBusy,
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = WhimSafeIcons.AiQuickChip,
+                                        contentDescription = null,
+                                        tint = WhimSafeVisualTokens.CyanAccent
+                                    )
+                                },
+                                label = { Text(chip.label) }
+                            )
+                        }
+                    }
                     OutlinedTextField(
                         value = questionInput,
                         onValueChange = { questionInput = it },
@@ -200,7 +242,7 @@ fun AiCoachScreen(
                             onAskQuestion(questionInput)
                             questionInput = ""
                         },
-                        enabled = questionInput.isNotBlank(),
+                        enabled = questionInput.isNotBlank() && !state.isAiBusy,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Ask On-Device AI")

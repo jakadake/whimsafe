@@ -1,28 +1,13 @@
 <!-- Copyright (c) 2026 Jacob Haapoja. Created 2026-12-03. All rights reserved. -->
-# WhimSafe Architecture
+# WhimSafe Architecture & "Why" Decision Log
 
-WhimSafe follows an offline-first, encrypted **MVVM + Unidirectional Data Flow (UDF)** architecture built with Kotlin, Jetpack Compose, SQLCipher-encrypted Room, Tink-encrypted DataStore, and Android Keystore.
+> Canonical living architecture document maintained at repository root: [../ARCHITECTURE.md](../ARCHITECTURE.md).  
+> Keep this summary synchronized with root `ARCHITECTURE.md` at each milestone close.
 
-## Layer Overview
+WhimSafe follows an offline-first, encrypted **MVVM + Unidirectional Data Flow (UDF)** architecture built with Kotlin, Jetpack Compose Material 3, Room 2.8.5 + SQLCipher 4.20.0 AES-256 (`whimsafe_encrypted.db`, schema v4), Google Tink 1.24.0 AEAD DataStore, and hardware-backed Android Keystore.
 
-| Layer | Package | Responsibility |
-| :--- | :--- | :--- |
-| **UI** | `com.whimsafe.app.ui` | Material 3 Compose screens (`Home`, `Accounts`, `Budgets`, `Debts`, `Local AI`) observing `StateFlow<WhimSafeUiState>`, protected by `FLAG_SECURE` and Biometric vault lock in `MainActivity`. |
-| **Security** | `com.whimsafe.app.security` | Hardware-backed `KeystoreVault` (StrongBox/TEE AES-256-GCM), `EncryptedPrefsCipher` (Tink AEAD), `DataAnonymizer` (PII redaction & word-boundary pseudonymization), and `BiometricLockManager`. |
-| **Domain** | `com.whimsafe.app.domain` | Pure Kotlin, JVM-testable engines: `WhimBalanceCalculator` (clamped waterfall), `DebtPayoffCalculator` (Avalanche/Snowball + negative-amortization guard), and `StatementParser` (RFC-4180 CSV/TSV + Debit/Credit column detection). |
-| **Local AI** | `com.whimsafe.app.ai` | 3-tier on-device inference cascade (`GeminiNanoProvider` → `MediaPipeLlmProvider` → `LocalFinancialAnalyzer`) with mandatory pre-prompt anonymization. |
-| **Data** | `com.whimsafe.app.data` | SQLCipher 4.20.0 encrypted Room database (`whimsafe_encrypted.db`), Tink-encrypted `PreferencesStore`, `FinanceRepository`, and `OpenBankingConnectorStub`. |
-
-## Safe-to-Spend ("Whim Balance") Formula
-
-```text
-Safe-to-Spend Whim Balance =
-    Total Spendable Liquid Cash (Checking + Cash + opted-in Savings)
-  - Account Minimum Reserves (clamped >= 0)
-  - Upcoming Unpaid Recurring Bills (clamped >= 0)
-  - Upcoming Unpaid Minimum Debt Payments (clamped >= 0)
-  - Remaining Monthly Needs Budget (Groceries, Gas/Transit)
-  - Personal Safety Cushion (clamped >= 0)
-```
-
-Every checking account is also evaluated individually (`freeToSpendCents = max(0, balance - reserve - earmarkedBills)`) so the impulse checker recommends the exact account with free cash without risking an overdraft.
+## Milestone 1 Additions (v2.0.0-alpha2-dev)
+- **Room `v3 -> v4` (`MIGRATION_3_4`)**: Adds `cool_off_items` (`CoolOffItemEntity`, `CoolOffItemDao`) for the 24-Hour Cool-Off Wishlist (`#2`).
+- **Tink Prefs Codec (`UserFinanceSettingsCodec`)**: Backward-compatible v1 (5-field) -> v2 (9-field) serialization for Auto-Countdown Payday (`#5`) and persisted Collapsible Waterfall (`#7`, collapsed by default).
+- **Pure-Kotlin Domain Engines**: `PaydayCountdownCalculator` (`#5`), `CycleResetEngine` (`#3`), `CoolOffPolicy` (`#2`), `UndoTicketManager` (`#6`), `AiStarterPrompts` (6 chips, `#8`).
+- **Modular Visual Boundary**: `WhimSafeVisualTokens.kt` (`LocalPrivacyMasked`, `WhimSafeIcons`, `WhimSafeVisualTokens`) mapped 1:1 to [../ART_ASSET_MANIFEST.md](../ART_ASSET_MANIFEST.md).

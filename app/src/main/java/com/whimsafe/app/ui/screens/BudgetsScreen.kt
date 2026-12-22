@@ -34,9 +34,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.whimsafe.app.data.local.RecurringBillEntity
+import com.whimsafe.app.ui.components.CycleResetConfirmationDialog
 import com.whimsafe.app.ui.components.ProgressMeterBar
 import com.whimsafe.app.ui.components.SectionHeader
-import com.whimsafe.app.ui.components.formatCurrency
+import com.whimsafe.app.ui.components.maskedCurrency
 import com.whimsafe.app.ui.theme.AmberCaution
 import com.whimsafe.app.ui.theme.CoralDanger
 import com.whimsafe.app.ui.theme.EmeraldPrimary
@@ -50,10 +51,12 @@ fun BudgetsScreen(
     onAddSavingsGoal: (String, Double, Double) -> Unit = { _, _, _ -> },
     onToggleGoalPause: (com.whimsafe.app.data.local.SavingsGoalEntity) -> Unit = {},
     onContributeGoal: (Long, Long, Double) -> Unit = { _, _, _ -> },
+    onConfirmCycleReset: () -> Unit = {},
     onOpenAiBudgetGenerator: () -> Unit
 ) {
     var showAddBillDialog by remember { mutableStateOf(false) }
     var showAddGoalDialog by remember { mutableStateOf(false) }
+    var showCycleResetDialog by remember { mutableStateOf(false) }
     var contributingGoal by remember { mutableStateOf<com.whimsafe.app.data.local.SavingsGoalEntity?>(null) }
 
     LazyColumn(
@@ -75,8 +78,13 @@ fun BudgetsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                TextButton(onClick = onOpenAiBudgetGenerator) {
-                    Text("AI Generate")
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { showCycleResetDialog = true }) {
+                        Text("New Month")
+                    }
+                    TextButton(onClick = onOpenAiBudgetGenerator) {
+                        Text("AI Generate")
+                    }
                 }
             }
         }
@@ -95,7 +103,7 @@ fun BudgetsScreen(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("${cat.name} (${cat.group.name})", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "${formatCurrency(cat.spentThisMonthCents)} / ${formatCurrency(cat.monthlyLimitCents)}",
+                            "${maskedCurrency(cat.spentThisMonthCents)} / ${maskedCurrency(cat.monthlyLimitCents)}",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -104,7 +112,7 @@ fun BudgetsScreen(
                     ProgressMeterBar(progress = ratio, color = barColor)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = if (cat.remainingCents >= 0L) "${formatCurrency(cat.remainingCents)} left" else "Over by ${formatCurrency(-cat.remainingCents)}",
+                        text = if (cat.remainingCents >= 0L) "${maskedCurrency(cat.remainingCents)} left" else "Over by ${maskedCurrency(-cat.remainingCents)}",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (cat.remainingCents >= 0L) MaterialTheme.colorScheme.onSurfaceVariant else CoralDanger
                     )
@@ -144,7 +152,7 @@ fun BudgetsScreen(
                         )
                     }
                     Text(
-                        formatCurrency(bill.amountCents),
+                        maskedCurrency(bill.amountCents),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -177,8 +185,8 @@ fun BudgetsScreen(
                     ProgressMeterBar(progress = progress, color = if (goal.isPaused) AmberCaution else EmeraldPrimary)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${formatCurrency(goal.currentSavedCents)} / ${formatCurrency(goal.targetAmountCents)} • " +
-                            if (goal.isPaused) "Paused ($0 deducted)" else "-${formatCurrency(goal.activeCycleDeductionCents)}/mo from Whim",
+                        text = "${maskedCurrency(goal.currentSavedCents)} / ${maskedCurrency(goal.targetAmountCents)} • " +
+                            if (goal.isPaused) "Paused ($0 deducted)" else "-${maskedCurrency(goal.activeCycleDeductionCents)}/mo from Whim",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -283,6 +291,17 @@ fun BudgetsScreen(
                 }) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { showAddBillDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showCycleResetDialog) {
+        CycleResetConfirmationDialog(
+            preview = state.cycleResetPreview,
+            onConfirm = {
+                onConfirmCycleReset()
+                showCycleResetDialog = false
+            },
+            onDismiss = { showCycleResetDialog = false }
         )
     }
 }

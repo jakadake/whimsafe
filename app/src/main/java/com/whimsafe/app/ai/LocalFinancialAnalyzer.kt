@@ -195,6 +195,15 @@ object LocalFinancialAnalyzer {
     ): String {
         val q = question.lowercase()
         val priceCents = extractPriceCentsFromQuery(question)
+        // Graceful empty-vault onboarding guidance when the user cleared demo data and has no records yet.
+        val isEmptyVault = breakdown.totalLiquidCashCents == 0L &&
+            breakdown.accountCushions.isEmpty() &&
+            breakdown.unpaidBillsCents == 0L &&
+            debts.isEmpty() &&
+            transactions.isEmpty()
+        if (isEmptyVault && priceCents == null) {
+            return "Your local vault is currently empty. Add a checking account on the Accounts tab or import a CSV statement to unlock live Whim Balance, leak detection, and debt insights."
+        }
         return when {
             (q.contains("afford") || q.contains("buy") || q.contains("spend")) && priceCents != null -> {
                 val eval = com.whimsafe.app.domain.WhimBalanceCalculator.evaluateImpulseBuy(priceCents, breakdown, debts)
@@ -220,6 +229,16 @@ object LocalFinancialAnalyzer {
                     .maxByOrNull { (_, list) -> list.sumOf { it.amountCents } }?.key ?: "None yet"
                 "Tracked frivolous spend: ${fmt(total)} across ${friv.size} purchases. Top impulse merchant: $topMerchant. " +
                     "Your current daily whim allowance is ${fmt(breakdown.dailyWhimAllowanceCents)}/day."
+            }
+            q.contains("bill") || q.contains("cushion") || q.contains("reserve") -> {
+                val protectedTotal = breakdown.accountReservesCents + breakdown.unpaidBillsCents + breakdown.safetyCushionCents
+                "Protected cash breakdown: ${fmt(breakdown.unpaidBillsCents)} for upcoming unpaid bills, " +
+                    "${fmt(breakdown.accountReservesCents)} in account minimum reserves, and ${fmt(breakdown.safetyCushionCents)} personal safety cushion " +
+                    "(total ${fmt(protectedTotal)} shielded from impulse spending)."
+            }
+            q.contains("saving") || q.contains("goal") -> {
+                "Active savings goals reserve ${fmt(breakdown.savingsGoalDeductionsCents)}/mo from your Safe-to-Spend Whim Balance, " +
+                    "leaving ${fmt(breakdown.safeToSpendWhimCents)} (${fmt(breakdown.dailyWhimAllowanceCents)}/day for ${breakdown.daysUntilPayday} days)."
             }
             else -> {
                 "Safe-to-spend whim balance is ${fmt(breakdown.safeToSpendWhimCents)} (${fmt(breakdown.dailyWhimAllowanceCents)}/day for ${breakdown.daysUntilPayday} days). " +

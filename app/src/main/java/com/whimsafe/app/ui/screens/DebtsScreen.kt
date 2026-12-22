@@ -37,7 +37,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.whimsafe.app.data.local.DebtEntity
 import com.whimsafe.app.ui.components.SectionHeader
-import com.whimsafe.app.ui.components.formatCurrency
+import com.whimsafe.app.ui.components.maskedCurrency
 import com.whimsafe.app.ui.theme.CoralDanger
 import com.whimsafe.app.ui.theme.EmeraldContainer
 import com.whimsafe.app.ui.theme.EmeraldPrimary
@@ -69,14 +69,14 @@ fun DebtsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Total Tracked Debt", style = MaterialTheme.typography.labelMedium, color = OnEmeraldContainer)
                     Text(
-                        formatCurrency(state.breakdown.totalDebtCents),
+                        maskedCurrency(state.breakdown.totalDebtCents),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         color = OnEmeraldContainer
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        "Extra Monthly Payment: ${formatCurrency(state.extraDebtPaymentCents)}",
+                        "Extra Monthly Payment: ${maskedCurrency(state.extraDebtPaymentCents)}",
                         style = MaterialTheme.typography.titleMedium,
                         color = OnEmeraldContainer
                     )
@@ -87,19 +87,19 @@ fun DebtsScreen(
                     )
                     Text(
                         "Avalanche (Highest APR first): ${state.payoffComparison.avalanche.monthsToDebtFree} mos • " +
-                            "Interest: ${formatCurrency(state.payoffComparison.avalanche.totalInterestPaidCents)}",
+                            "Interest: ${maskedCurrency(state.payoffComparison.avalanche.totalInterestPaidCents)}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = OnEmeraldContainer
                     )
                     Text(
                         "Snowball (Smallest balance first): ${state.payoffComparison.snowball.monthsToDebtFree} mos • " +
-                            "Interest: ${formatCurrency(state.payoffComparison.snowball.totalInterestPaidCents)}",
+                            "Interest: ${maskedCurrency(state.payoffComparison.snowball.totalInterestPaidCents)}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = OnEmeraldContainer
                     )
                     if (state.payoffComparison.interestSavedByAvalancheCents > 0L) {
                         Text(
-                            "Avalanche saves ${formatCurrency(state.payoffComparison.interestSavedByAvalancheCents)} in interest.",
+                            "Avalanche saves ${maskedCurrency(state.payoffComparison.interestSavedByAvalancheCents)} in interest.",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = OnEmeraldContainer
@@ -132,14 +132,14 @@ fun DebtsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(debt.name, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "${debt.lender} • ${debt.aprPercent}% APR • Min ${formatCurrency(debt.minimumPaymentCents)} (Due ${debt.dueDayOfMonth}th)",
+                            "${debt.lender} • ${debt.aprPercent}% APR • Min ${maskedCurrency(debt.minimumPaymentCents)} (Due ${debt.dueDayOfMonth}th)",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            formatCurrency(debt.balanceCents),
+                            maskedCurrency(debt.balanceCents),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = if (debt.balanceCents > 0L) CoralDanger else EmeraldPrimary

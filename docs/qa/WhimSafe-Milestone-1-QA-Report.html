@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 Jacob Haapoja. Created 2026-12-03. All rights reserved. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>WhimSafe — Milestone 1 QA &amp; Verification Report</title>
+<style>
+  @page { size: letter; margin: 0.55in; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", -apple-system, Arial, sans-serif; color: #0B1D3A; margin: 0; font-size: 10.5pt; line-height: 1.45; }
+  .hero { background: #0B1D3A; color: #FFFFFF; padding: 22px 26px; border-radius: 12px; border-bottom: 4px solid #22D3EE; margin-bottom: 18px; }
+  .hero h1 { margin: 0 0 6px 0; font-size: 20pt; letter-spacing: -0.3px; }
+  .hero .sub { color: #CBD5E1; font-size: 10pt; margin: 0; }
+  .badges { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .badge { background: rgba(34, 211, 238, 0.16); border: 1px solid #22D3EE; color: #CFFAFE; padding: 3px 10px; border-radius: 999px; font-size: 8.5pt; font-weight: 600; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 18px; }
+  .kpi { background: #F8FAFC; border: 1px solid #CBD5E1; border-top: 3px solid #0B1D3A; border-radius: 8px; padding: 10px 12px; }
+  .kpi .label { font-size: 8pt; text-transform: uppercase; color: #475569; font-weight: 600; }
+  .kpi .val { font-size: 16pt; font-weight: 700; color: #0B1D3A; margin-top: 2px; }
+  .kpi .note { font-size: 8pt; color: #0891B2; font-weight: 600; }
+  h2 { font-size: 13pt; color: #0B1D3A; border-bottom: 2px solid #CBD5E1; padding-bottom: 4px; margin: 18px 0 8px 0; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 9pt; }
+  th { background: #0B1D3A; color: #FFFFFF; text-align: left; padding: 6px 8px; font-weight: 600; }
+  td { border-bottom: 1px solid #CBD5E1; padding: 5px 8px; vertical-align: top; }
+  tr:nth-child(even) td { background: #F8FAFC; }
+  .pass { color: #047857; font-weight: 700; }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 6px; font-size: 8pt; font-weight: 600; background: #E0F7FA; color: #0B1D3A; }
+  .footer { margin-top: 18px; padding-top: 8px; border-top: 1px solid #CBD5E1; font-size: 8.5pt; color: #475569; display: flex; justify-content: space-between; }
+  .page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+  <div class="hero">
+    <h1>WhimSafe — Alpha Phase 2 Milestone 1 QA Report</h1>
+    <p class="sub">Branch: <strong>v2.0.0-alpha2-dev</strong> (versionCode 2) &bull; Scope: Section 2A Quality-of-Life Features (#1&ndash;#8) &bull; Owner: Jacob Haapoja</p>
+    <div class="badges">
+      <span class="badge">BUILD: PASS (APK Verified)</span>
+      <span class="badge">TESTS: 14 Suites / 66 Passed / 0 Failed</span>
+      <span class="badge">AUDIT GATE: 0 Open Issues</span>
+      <span class="badge">JDK 21 LTS &bull; AGP 9.1.1 &bull; SQLCipher 4.20.0</span>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="label">Unit Test Suites</div><div class="val">14 / 14</div><div class="note">10 Baseline + 4 M1</div></div>
+    <div class="kpi"><div class="label">Total Test Cases</div><div class="val">66 Passed</div><div class="note">0 Failed &bull; 0 Errors</div></div>
+    <div class="kpi"><div class="label">Static Audit Gate</div><div class="val">0 Issues</div><div class="note">100% Parity Verified</div></div>
+    <div class="kpi"><div class="label">Security Controls</div><div class="val">All Intact</div><div class="note">Zero INTERNET Perm</div></div>
+  </div>
+
+  <h2>1. Milestone 1 Feature Coverage Matrix (Section 2A: #1&ndash;#8)</h2>
+  <table>
+    <thead><tr><th>ID</th><th>Feature</th><th>Key Modules / Schema</th><th>QA Status</th></tr></thead>
+    <tbody>
+      <tr><td><strong>#1</strong></td><td>Quick-Amount Impulse Chips ($10/$25/$50/$100)</td><td><code>HomeScreen.kt</code>, <code>WhimSafeVisualTokens.kt</code></td><td class="pass">PASS</td></tr>
+      <tr><td><strong>#2</strong></td><td>24-Hour Cool-Off Wishlist (live re-eval on buy)</td><td><code>CoolOffItemEntity</code>, <code>CoolOffItemDao</code>, <code>MIGRATION_3_4</code>, <code>CoolOffPolicy.kt</code></td><td class="pass">PASS</td></tr>
+      <tr><td><strong>#3</strong></td><td>One-Tap Monthly Cycle Reset (with Preview Dialog)</td><td><code>CycleResetEngine.kt</code>, <code>FinanceRepository.resetMonthlyCycle()</code>, <code>BudgetsScreen.kt</code>, <code>ProfileScreen.kt</code></td><td class="pass">PASS</td></tr>
+      <tr><td><strong>#4</strong></td><td>Top-Bar Privacy Mask (Eye Icon &rarr; <code>$•,•••.••</code>)</td><td><code>LocalPrivacyMasked</code>, <code>formatCurrencyDisplay()</code>, <code>WhimSafeNavHost.kt</code>, all 5 tabs</td><td class="pass">PASS</td></tr>
+      <tr><td><strong>#5</strong></td><td>Auto-Countdown Days Until Payday (Weekend Rollover)</td><td><code>PaydayCountdownCalculator.kt</code>, <code>UserFinanceSettingsCodec</code>, <code>HomeScreen.kt</code></td><td class="pass">PASS</td></tr>
+      <tr><td><strong>#6</strong></td><td>4-Second Undo Snackbar (Purchases, Debts, Savings)</td><td><code>UndoContracts.kt</code>, <code>UndoTicketManager</code>, atomic <code>db.withTransaction</code> rollbacks</td><td class="pass">PASS</td></tr>
+      <tr><td><strong>#7</strong></td><td>Collapsible Balance Breakdown Waterfall (Default Collapsed)</td><td><code>HomeScreen.kt</code>, Tink-persisted <code>waterfallExpanded = false</code></td><td class="pass">PASS</td></tr>
+      <tr><td><strong>#8</strong></td><td>Tap-to-Ask Local AI Starter Chips (6 offline prompts)</td><td><code>AiStarterPrompts.kt</code>, <code>LocalFinancialAnalyzer.kt</code>, <code>AiCoachScreen.kt</code></td><td class="pass">PASS</td></tr>
+    </tbody>
+  </table>
+
+  <h2>2. Pre-Test Fine-Toothed Static Audit Gate</h2>
+  <table>
+    <thead><tr><th>Audit Check</th><th>Scope Verified</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>Mandatory Copyright Headers</td><td>All 52+ Kotlin files &amp; living docs (<code>ARCHITECTURE.md</code>, <code>ART_ASSET_MANIFEST.md</code>)</td><td class="pass">PASS (0 missing)</td></tr>
+      <tr><td>Room <code>MIGRATION_3_4</code> Parity</td><td>All 9 columns of <code>cool_off_items</code> matched 1:1 with <code>CoolOffItemEntity</code></td><td class="pass">PASS (9/9)</td></tr>
+      <tr><td>Art Asset Manifest Parity</td><td>All 18 semantic icons in <code>WhimSafeIcons</code> cataloged in <code>ART_ASSET_MANIFEST.md</code></td><td class="pass">PASS (18/18)</td></tr>
+      <tr><td>Starter Prompt Count Parity</td><td>6 curated chips in <code>AiStarterPrompts.ALL</code> synchronized with docs</td><td class="pass">PASS (6/6)</td></tr>
+      <tr><td>Security &amp; Frozen Reference Check</td><td>Zero <code>INTERNET</code> perm, <code>FLAG_SECURE</code>, <code>PRAGMA secure_delete=ON</code>, <code>G:</code> untouched</td><td class="pass">PASS (0 issues)</td></tr>
+    </tbody>
+  </table>
+
+  <div class="page-break"></div>
+  <h2>3. JUnit 4 Test Suite Execution Results (Baseline + 3-Round M1 + E2E)</h2>
+  <table>
+    <thead><tr><th>Suite</th><th>Category</th><th>Tests</th><th>Fail / Err</th><th>Time (s)</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td><code>AccountEntityTest</code></td><td><span class="pill">Baseline</span></td><td>3</td><td>0 / 0</td><td>0.001</td><td class="pass">PASS</td></tr>
+      <tr><td><code>AdversarialEdgeCaseTest</code></td><td><span class="pill">Baseline</span></td><td>9</td><td>0 / 0</td><td>0.016</td><td class="pass">PASS</td></tr>
+      <tr><td><code>DebtPayoffCalculatorTest</code></td><td><span class="pill">Baseline</span></td><td>4</td><td>0 / 0</td><td>0.002</td><td class="pass">PASS</td></tr>
+      <tr><td><code>FinalAlphaSweepTest</code></td><td><span class="pill">Baseline</span></td><td>2</td><td>0 / 0</td><td>0.079</td><td class="pass">PASS</td></tr>
+      <tr><td><code>InitialSetupAndAuthTest</code></td><td><span class="pill">Baseline</span></td><td>3</td><td>0 / 0</td><td>0.072</td><td class="pass">PASS</td></tr>
+      <tr><td><code>InitialSetupEdgeCasesTest</code></td><td><span class="pill">Baseline</span></td><td>6</td><td>0 / 0</td><td>0.003</td><td class="pass">PASS</td></tr>
+      <tr><td><code>SavingsGoalTest</code></td><td><span class="pill">Baseline</span></td><td>4</td><td>0 / 0</td><td>0.001</td><td class="pass">PASS</td></tr>
+      <tr><td><code>SecurityAndAnonymizerTest</code></td><td><span class="pill">Baseline</span></td><td>5</td><td>0 / 0</td><td>0.001</td><td class="pass">PASS</td></tr>
+      <tr><td><code>StatementParserAndAnalyzerTest</code></td><td><span class="pill">Baseline</span></td><td>3</td><td>0 / 0</td><td>0.008</td><td class="pass">PASS</td></tr>
+      <tr><td><code>WhimBalanceCalculatorTest</code></td><td><span class="pill">Baseline</span></td><td>3</td><td>0 / 0</td><td>0.000</td><td class="pass">PASS</td></tr>
+      <tr><td><code>Milestone1IntendedUseTest</code></td><td><span class="pill">Round 1: Intended Use</span></td><td>8</td><td>0 / 0</td><td>0.015</td><td class="pass">PASS</td></tr>
+      <tr><td><code>Milestone1EdgeCasesTest</code></td><td><span class="pill">Round 2: Edge Cases</span></td><td>9</td><td>0 / 0</td><td>0.006</td><td class="pass">PASS</td></tr>
+      <tr><td><code>Milestone1AdversarialTest</code></td><td><span class="pill">Round 3: Adversarial</span></td><td>6</td><td>0 / 0</td><td>0.080</td><td class="pass">PASS</td></tr>
+      <tr><td><code>Milestone1EndToEndFlowTest</code></td><td><span class="pill">E2E Integration</span></td><td>1</td><td>0 / 0</td><td>0.015</td><td class="pass">PASS</td></tr>
+    </tbody>
+  </table>
+
+  <h2>4. Bugs Identified &amp; Resolved During Milestone 1</h2>
+  <table>
+    <thead><tr><th>ID</th><th>Source</th><th>Defect Description</th><th>Resolution</th></tr></thead>
+    <tbody>
+      <tr><td><strong>BUG-M1-01</strong></td><td>Baseline Preflight</td><td><code>WhimSafeViewModel.kt</code> passed duplicate named argument <code>savingsGoals</code> to <code>WhimBalanceCalculator.calculate()</code>.</td><td>Removed duplicate parameter; verified compilation.</td></tr>
+      <tr><td><strong>BUG-M1-02</strong></td><td>Baseline Build</td><td><code>MediaPipeLlmProvider.kt</code> KDoc contained <code>filesDir/models/*.task</code> which opened an unclosed nested Kotlin block comment.</td><td>Escaped KDoc wording cleanly; full compile green.</td></tr>
+      <tr><td><strong>BUG-M1-03</strong></td><td>Baseline Build</td><td><code>LocalFinancialAnalyzer.kt</code> destructured a 6-element <code>List&lt;Double&gt;</code> (Kotlin stdlib supports up to <code>component5()</code>).</td><td>Refactored to indexed access with zero math change.</td></tr>
+      <tr><td><strong>BUG-M1-04</strong></td><td>Baseline Tests</td><td><code>AdversarialEdgeCaseTest.kt:100</code> had unescaped quotes inside string literal <code>"Joe's "Best" Diner"</code>.</td><td>Escaped quotes (<code>\"Best\"</code>); all 9 tests pass.</td></tr>
+      <tr><td><strong>BUG-M1-05</strong></td><td>Round 3 Adversarial</td><td><code>UserFinanceSettingsCodec</code> used regex-only date validation, allowing impossible dates like <code>9999-99-99</code> through deserialization.</td><td>Wired <code>PaydayCountdownCalculator.validateAnchorDate()</code> into both <code>serialize</code> and <code>deserialize</code>; Round 3 Pass 2 green.</td></tr>
+      <tr><td><strong>BUG-M1-06</strong></td><td>Compile Warning</td><td><code>Icons.Default.Undo</code> deprecated in Compose BOM <code>2026.08.00</code>.</td><td>Upgraded to <code>Icons.AutoMirrored.Filled.Undo</code> in <code>WhimSafeVisualTokens.kt</code>.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>5. Security &amp; Build Verification Summary</h2>
+  <ul>
+    <li><strong>Toolchain Compliance:</strong> Eclipse Temurin JDK <code>21.0.13.1</code> LTS, AGP <code>9.1.1</code>, Gradle <code>9.3.1</code>, KSP <code>2.3.16</code>, Room <code>2.8.5</code>, <code>compileSdk = 37</code>, <code>minSdk = 26</code>, <code>targetSdk = 35</code> &mdash; zero security library downgrades.</li>
+    <li><strong>Encrypted Vault:</strong> SQLCipher <code>4.20.0</code> AES-256 (<code>PRAGMA secure_delete = ON</code>, explicit <code>MIGRATION_3_4</code>), Android Keystore StrongBox/TEE wrapping with heap zeroing, Tink <code>1.24.0</code> AEAD DataStore.</li>
+    <li><strong>Hardening:</strong> Zero <code>INTERNET</code> permission, <code>FLAG_SECURE</code> active, <code>allowBackup="false"</code>, <code>DataAnonymizer</code> verified on AI starter prompt outputs.</li>
+    <li><strong>Debug APK Artifact:</strong> <code>app/build/outputs/apk/debug/app-debug.apk</code> (141.8 MB, verified build).</li>
+  </ul>
+
+  <div class="footer">
+    <span>Copyright &copy; 2026 Jacob Haapoja. Created 2026-12-03. All rights reserved.</span>
+    <span>Generated 2026-12-22 &bull; WhimSafe Alpha Phase 2 (Milestone 1)</span>
+  </div>
+</body>
+</html>

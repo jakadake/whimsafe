@@ -45,11 +45,18 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions ORDER BY epochMs DESC LIMIT :limit")
     fun observeRecent(limit: Int = 50): Flow<List<TransactionEntity>>
 
+    @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): TransactionEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(tx: TransactionEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(txs: List<TransactionEntity>)
+
+    /** Removes a single transaction by primary key — used exclusively by atomic Undo rollback (#6). */
+    @Query("DELETE FROM transactions WHERE id = :id")
+    suspend fun deleteById(id: Long)
 
     @Query("DELETE FROM transactions")
     suspend fun clearAll()
@@ -63,6 +70,9 @@ interface BudgetCategoryDao {
     @Query("SELECT * FROM budget_categories")
     suspend fun getAllOnce(): List<BudgetCategoryEntity>
 
+    @Query("SELECT * FROM budget_categories WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): BudgetCategoryEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(category: BudgetCategoryEntity): Long
 
@@ -71,6 +81,10 @@ interface BudgetCategoryDao {
 
     @Update
     suspend fun update(category: BudgetCategoryEntity)
+
+    /** Resets monthly spent counters to $0.00 during One-Tap Monthly Cycle Reset (#3). */
+    @Query("UPDATE budget_categories SET spentThisMonthCents = 0")
+    suspend fun resetAllMonthlySpend()
 
     @Query("DELETE FROM budget_categories")
     suspend fun clearAll()
@@ -81,6 +95,9 @@ interface RecurringBillDao {
     @Query("SELECT * FROM recurring_bills ORDER BY dueDayOfMonth ASC")
     fun observeAll(): Flow<List<RecurringBillEntity>>
 
+    @Query("SELECT * FROM recurring_bills ORDER BY dueDayOfMonth ASC")
+    suspend fun getAllOnce(): List<RecurringBillEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(bill: RecurringBillEntity): Long
 
@@ -89,6 +106,10 @@ interface RecurringBillDao {
 
     @Update
     suspend fun update(bill: RecurringBillEntity)
+
+    /** Unmarks all recurring bills as unpaid at the start of a new billing cycle (#3). */
+    @Query("UPDATE recurring_bills SET isPaidThisCycle = 0")
+    suspend fun resetAllPaidFlags()
 
     @Delete
     suspend fun delete(bill: RecurringBillEntity)
@@ -102,6 +123,9 @@ interface DebtDao {
     @Query("SELECT * FROM debts ORDER BY aprPercent DESC")
     fun observeAll(): Flow<List<DebtEntity>>
 
+    @Query("SELECT * FROM debts ORDER BY aprPercent DESC")
+    suspend fun getAllOnce(): List<DebtEntity>
+
     @Query("SELECT * FROM debts WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): DebtEntity?
 
@@ -113,6 +137,10 @@ interface DebtDao {
 
     @Update
     suspend fun update(debt: DebtEntity)
+
+    /** Unmarks minimum-payment paid flags at the start of a new monthly cycle (#3). */
+    @Query("UPDATE debts SET isPaidThisCycle = 0")
+    suspend fun resetAllPaidFlags()
 
     @Delete
     suspend fun delete(debt: DebtEntity)
@@ -128,6 +156,10 @@ interface ImpulseDecisionDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(decision: ImpulseDecisionEntity): Long
+
+    /** Removes a single impulse decision row — used by atomic Undo rollback (#6). */
+    @Query("DELETE FROM impulse_decisions WHERE id = :id")
+    suspend fun deleteById(id: Long)
 
     @Query("DELETE FROM impulse_decisions")
     suspend fun clearAll()
@@ -155,6 +187,9 @@ interface SavingsGoalDao {
     @Query("SELECT * FROM savings_goals ORDER BY isPaused ASC, name ASC")
     fun observeAll(): Flow<List<SavingsGoalEntity>>
 
+    @Query("SELECT * FROM savings_goals ORDER BY isPaused ASC, name ASC")
+    suspend fun getAllOnce(): List<SavingsGoalEntity>
+
     @Query("SELECT * FROM savings_goals WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): SavingsGoalEntity?
 
@@ -167,9 +202,42 @@ interface SavingsGoalDao {
     @Update
     suspend fun update(goal: SavingsGoalEntity)
 
+    /** Resets mid-cycle contribution counters while preserving cumulative `currentSavedCents` (#3). */
+    @Query("UPDATE savings_goals SET contributedThisCycleCents = 0")
+    suspend fun resetAllCycleContributions()
+
     @Delete
     suspend fun delete(goal: SavingsGoalEntity)
 
     @Query("DELETE FROM savings_goals")
+    suspend fun clearAll()
+}
+
+/**
+ * DAO for the 24-Hour Cool-Off Wishlist (`cool_off_items` table, added in DB schema v4).
+ * Only [CoolOffStatus.PENDING] rows are surfaced in the Home wishlist card; resolved rows remain
+ * in encrypted local history for future behavioral insights.
+ */
+@Dao
+interface CoolOffItemDao {
+    @Query("SELECT * FROM cool_off_items WHERE status = 'PENDING' ORDER BY expiresEpochMs ASC")
+    fun observePending(): Flow<List<CoolOffItemEntity>>
+
+    @Query("SELECT * FROM cool_off_items ORDER BY createdEpochMs DESC")
+    fun observeAll(): Flow<List<CoolOffItemEntity>>
+
+    @Query("SELECT * FROM cool_off_items WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): CoolOffItemEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(item: CoolOffItemEntity): Long
+
+    @Update
+    suspend fun update(item: CoolOffItemEntity)
+
+    @Query("DELETE FROM cool_off_items WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM cool_off_items")
     suspend fun clearAll()
 }

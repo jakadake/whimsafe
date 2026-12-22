@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -26,16 +28,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.whimsafe.app.data.local.UserProfileEntity
+import com.whimsafe.app.domain.CycleResetPreview
 import com.whimsafe.app.domain.InitialSetupStateMachine
+import com.whimsafe.app.domain.PaydayCountdownResult
+import com.whimsafe.app.ui.components.CycleResetConfirmationDialog
 import java.io.File
 
 @Composable
 fun ProfileScreen(
     profile: UserProfileEntity?,
+    paydayCountdown: PaydayCountdownResult? = null,
+    cycleResetPreview: CycleResetPreview? = null,
     onSaveProfile: (UserProfileEntity) -> Unit,
+    onConfirmCycleReset: () -> Unit = {},
     onLockVault: () -> Unit
 ) {
     val context = LocalContext.current
+    var showCycleResetDialog by remember { mutableStateOf(false) }
     var fullName by remember(profile?.fullName) { mutableStateOf(profile?.fullName ?: "") }
     var dob by remember(profile?.dateOfBirthIso) { mutableStateOf(profile?.dateOfBirthIso ?: "") }
     var street by remember(profile?.streetAddress) { mutableStateOf(profile?.streetAddress ?: "") }
@@ -107,5 +116,40 @@ fun ProfileScreen(
                 Text("Lock Vault & Sign Out")
             }
         }
+        if (cycleResetPreview != null || paydayCountdown != null) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Billing Cycle & Payday", style = MaterialTheme.typography.titleMedium)
+                        paydayCountdown?.let { cd ->
+                            Text(
+                                text = "Payday mode: ${cd.scheduleType.label} (${cd.effectiveDaysUntilPayday} days remaining)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (cycleResetPreview != null) {
+                            OutlinedButton(
+                                onClick = { showCycleResetDialog = true },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Start New Month / Reset Cycle")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCycleResetDialog && cycleResetPreview != null) {
+        CycleResetConfirmationDialog(
+            preview = cycleResetPreview,
+            onConfirm = {
+                onConfirmCycleReset()
+                showCycleResetDialog = false
+            },
+            onDismiss = { showCycleResetDialog = false }
+        )
     }
 }

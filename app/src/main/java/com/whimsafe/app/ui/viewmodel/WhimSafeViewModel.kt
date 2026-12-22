@@ -14,15 +14,26 @@ import com.whimsafe.app.ai.StatementAnalysisReport
 import com.whimsafe.app.data.local.AccountEntity
 import com.whimsafe.app.data.local.AccountType
 import com.whimsafe.app.data.local.BudgetCategoryEntity
+import com.whimsafe.app.data.local.CoolOffItemEntity
 import com.whimsafe.app.data.local.DebtEntity
 import com.whimsafe.app.data.local.ImpulseDecisionEntity
+import com.whimsafe.app.data.local.PaydayScheduleType
 import com.whimsafe.app.data.local.RecurringBillEntity
+import com.whimsafe.app.data.local.SavingsGoalEntity
 import com.whimsafe.app.data.local.TransactionEntity
 import com.whimsafe.app.data.local.UserFinanceSettings
+import com.whimsafe.app.data.local.UserProfileEntity
 import com.whimsafe.app.data.repository.FinanceRepository
+import com.whimsafe.app.data.repository.UndoTicket
+import com.whimsafe.app.data.repository.UndoTicketManager
 import com.whimsafe.app.domain.BalanceBreakdown
+import com.whimsafe.app.domain.CoolOffPolicy
+import com.whimsafe.app.domain.CycleResetEngine
+import com.whimsafe.app.domain.CycleResetPreview
 import com.whimsafe.app.domain.DebtPayoffCalculator
 import com.whimsafe.app.domain.ImpulseEvaluation
+import com.whimsafe.app.domain.PaydayCountdownCalculator
+import com.whimsafe.app.domain.PaydayCountdownResult
 import com.whimsafe.app.domain.PayoffComparison
 import com.whimsafe.app.domain.WhimBalanceCalculator
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +42,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import kotlin.math.roundToLong
 
 data class WhimSafeUiState(
@@ -39,11 +51,14 @@ data class WhimSafeUiState(
     val budgets: List<BudgetCategoryEntity> = emptyList(),
     val bills: List<RecurringBillEntity> = emptyList(),
     val debts: List<DebtEntity> = emptyList(),
-    val savingsGoals: List<com.whimsafe.app.data.local.SavingsGoalEntity> = emptyList(),
+    val savingsGoals: List<SavingsGoalEntity> = emptyList(),
+    val coolOffItems: List<CoolOffItemEntity> = emptyList(),
     val impulseDecisions: List<ImpulseDecisionEntity> = emptyList(),
     val settings: UserFinanceSettings = UserFinanceSettings(),
-    val userProfile: com.whimsafe.app.data.local.UserProfileEntity? = null,
+    val userProfile: UserProfileEntity? = null,
+    val paydayCountdown: PaydayCountdownResult = PaydayCountdownCalculator.compute(LocalDate.now(), UserFinanceSettings()),
     val breakdown: BalanceBreakdown = WhimBalanceCalculator.calculate(emptyList(), emptyList(), emptyList(), emptyList(), UserFinanceSettings()),
+    val cycleResetPreview: CycleResetPreview = CycleResetEngine.buildPreview(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), UserFinanceSettings()),
     val extraDebtPaymentCents: Long = 20_000L,
     val payoffComparison: PayoffComparison = DebtPayoffCalculator.compareStrategies(emptyList(), 20_000L),
     val aiStatus: AiEngineStatus = AiEngineStatus("Detecting local AI...", false, false),
@@ -51,6 +66,8 @@ data class WhimSafeUiState(
     val statementReport: StatementAnalysisReport? = null,
     val aiChatResponse: AiChatResponse? = null,
     val isAiBusy: Boolean = false,
+    val isPrivacyMasked: Boolean = false,
+    val activeUndoTicket: UndoTicket? = null,
     val statusMessage: String? = null
 )
 
@@ -62,6 +79,13 @@ private data class AiUiBundle(
     val chatResponse: AiChatResponse?,
     val isBusy: Boolean,
     val statusMessage: String?
+)
+
+private data class QoLStateBundle(
+    val coolOffItems: List<CoolOffItemEntity>,
+    val isPrivacyMasked: Boolean,
+    val activeUndoTicket: UndoTicket?,
+    val currentDate: LocalDate
 )
 
 class WhimSafeViewModel(
@@ -77,6 +101,12 @@ class WhimSafeViewModel(
     private val isAiBusy = MutableStateFlow(false)
     private val statusMessage = MutableStateFlow<String?>(null)
 
+    // Phase 2 Milestone 1 reactive UI state flows
+    private val isPrivacyMaskedFlow = MutableStateFlow(false)
+    private val activeUndoTicketFlow = MutableStateFlow<UndoTicket?>(null)
+    private val currentDateFlow = MutableStateFlow(LocalDate.now())
+    private val undoTicketManager = UndoTicketManager()
+
     private val aiBundle = combine(
         extraDebtCents,
         aiStatus,
@@ -88,6 +118,20 @@ class WhimSafeViewModel(
     }.combine(isAiBusy) { b, busy -> b.copy(isBusy = busy) }
         .combine(statusMessage) { b, msg -> b.copy(statusMessage = msg) }
 
+    private val qolBundle = combine(
+        repository.pendingCoolOffItems,
+        isPrivacyMaskedFlow,
+        activeUndoTicketFlow,
+        currentDateFlow
+    ) { coolOffs, masked, undoTicket, today ->
+        QoLStateBundle(
+            coolOffItems = CoolOffPolicy.sortForDisplay(coolOffs, System.currentTimeMillis()),
+            isPrivacyMasked = masked,
+            activeUndoTicket = undoTicket,
+            currentDate = today
+        )
+    }
+
     private val coreData = combine(
         repository.accounts,
         repository.transactions,
@@ -98,22 +142,41 @@ class WhimSafeViewModel(
         CoreFinanceBundle(accounts, txs, budgets, bills, debts)
     }.combine(repository.savingsGoals) { bundle, goals -> bundle.copy(savingsGoals = goals) }
 
-    val uiState: StateFlow<WhimSafeUiState> = combine(
-        coreData,
+    private val profileAndDecisions = combine(
         repository.impulseDecisions,
         repository.settings,
-        repository.userProfile,
-        aiBundle
-    ) { core, decisions, settings, profile, ai ->
+        repository.userProfile
+    ) { decisions, settings, profile ->
+        Triple(decisions, settings, profile)
+    }
+
+    val uiState: StateFlow<WhimSafeUiState> = combine(
+        coreData,
+        profileAndDecisions,
+        aiBundle,
+        qolBundle
+    ) { core, (decisions, settings, profile), ai, qol ->
+        val paydayCountdown = PaydayCountdownCalculator.compute(qol.currentDate, settings)
+        val effectiveSettings = settings.copy(daysUntilNextPayday = paydayCountdown.effectiveDaysUntilPayday)
+
         val breakdown = WhimBalanceCalculator.calculate(
             accounts = core.accounts,
             bills = core.bills,
             debts = core.debts,
             budgets = core.budgets,
-            settings = settings,
+            settings = effectiveSettings,
             savingsGoals = core.savingsGoals
         )
+        val cyclePreview = CycleResetEngine.buildPreview(
+            accounts = core.accounts,
+            bills = core.bills,
+            debts = core.debts,
+            budgets = core.budgets,
+            savingsGoals = core.savingsGoals,
+            settings = effectiveSettings
+        )
         val comparison = DebtPayoffCalculator.compareStrategies(core.debts, ai.extraDebtCents)
+
         WhimSafeUiState(
             accounts = core.accounts,
             transactions = core.transactions,
@@ -121,10 +184,13 @@ class WhimSafeViewModel(
             bills = core.bills,
             debts = core.debts,
             savingsGoals = core.savingsGoals,
+            coolOffItems = qol.coolOffItems,
             impulseDecisions = decisions,
             settings = settings,
             userProfile = profile,
+            paydayCountdown = paydayCountdown,
             breakdown = breakdown,
+            cycleResetPreview = cyclePreview,
             extraDebtPaymentCents = ai.extraDebtCents,
             payoffComparison = comparison,
             aiStatus = ai.aiStatus,
@@ -132,6 +198,8 @@ class WhimSafeViewModel(
             statementReport = ai.statementReport,
             aiChatResponse = ai.chatResponse,
             isAiBusy = ai.isBusy,
+            isPrivacyMasked = qol.isPrivacyMasked,
+            activeUndoTicket = qol.activeUndoTicket,
             statusMessage = ai.statusMessage
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), WhimSafeUiState())
@@ -149,16 +217,86 @@ class WhimSafeViewModel(
         }
     }
 
+    /** Refreshes the local calendar date on resume so auto-payday countdown updates across midnight (#5). */
+    fun refreshPaydayDate() {
+        val today = LocalDate.now()
+        if (currentDateFlow.value != today) {
+            currentDateFlow.value = today
+        }
+    }
+
+    /** Toggles the session-scoped Top-Bar Privacy Mask (#4). */
+    fun togglePrivacyMask() {
+        isPrivacyMaskedFlow.value = !isPrivacyMaskedFlow.value
+    }
+
+    /**
+     * Clears transient session states (Privacy Mask + active Undo ticket) when the vault locks
+     * so stale undo tokens can never survive lock/unlock and Privacy Mask starts cleanly off.
+     */
+    fun resetTransientSecurityState() {
+        isPrivacyMaskedFlow.value = false
+        invalidateUndoState()
+    }
+
+    /** Persists the user's Balance Breakdown Waterfall expand/collapse preference (#7). */
+    fun toggleWaterfallExpanded() {
+        viewModelScope.launch {
+            repository.updateSettings { it.copy(waterfallExpanded = !it.waterfallExpanded) }
+        }
+    }
+
+    /** Persists Auto-Countdown Payday Schedule settings (#5) after validating ISO anchor dates. */
+    fun savePaydaySchedule(
+        scheduleType: PaydayScheduleType,
+        anchorDateIso: String,
+        adjustForWeekends: Boolean,
+        manualDays: Int
+    ) {
+        if (scheduleType != PaydayScheduleType.MANUAL) {
+            val validationError = PaydayCountdownCalculator.validateAnchorDate(anchorDateIso)
+            if (validationError != null) {
+                statusMessage.value = validationError
+                return
+            }
+        }
+        viewModelScope.launch {
+            repository.updateSettings {
+                it.copy(
+                    paydayScheduleType = scheduleType,
+                    paydayAnchorDateIso = if (scheduleType == PaydayScheduleType.MANUAL) "" else anchorDateIso.trim(),
+                    adjustPaydayForWeekends = adjustForWeekends,
+                    daysUntilNextPayday = manualDays.coerceIn(1, 31)
+                )
+            }
+            refreshPaydayDate()
+            statusMessage.value = if (scheduleType == PaydayScheduleType.MANUAL) {
+                "Payday countdown set to manual (${manualDays.coerceIn(1, 31)} days)"
+            } else {
+                "Auto payday countdown saved (${scheduleType.label})"
+            }
+        }
+    }
+
     fun evaluateImpulse(amountDollarsText: String): ImpulseEvaluation {
         val cents = ((amountDollarsText.toDoubleOrNull() ?: 0.0) * 100.0).roundToLong().coerceAtLeast(0L)
         return WhimBalanceCalculator.evaluateImpulseBuy(cents, uiState.value.breakdown, uiState.value.debts)
     }
 
+    fun evaluateImpulseCents(amountCents: Long): ImpulseEvaluation {
+        return WhimBalanceCalculator.evaluateImpulseBuy(amountCents.coerceAtLeast(0L), uiState.value.breakdown, uiState.value.debts)
+    }
+
     fun confirmImpulseBuy(itemName: String, amountCents: Long, accountId: Long, accountName: String) {
         if (amountCents <= 0L) return
         viewModelScope.launch {
-            repository.recordImpulsePurchase(accountId, itemName, amountCents, accountName)
-            statusMessage.value = "Logged purchase from $accountName"
+            invalidateUndoState()
+            val ticket = repository.recordImpulsePurchase(accountId, itemName, amountCents, accountName)
+            if (ticket != null) {
+                issueUndoTicket(ticket)
+            } else {
+                statusMessage.value = "Unable to log purchase: account not found"
+            }
         }
     }
 
@@ -167,6 +305,75 @@ class WhimSafeViewModel(
         viewModelScope.launch {
             repository.recordSkippedImpulse(itemName, amountCents, accountName)
             statusMessage.value = "Nice save! Added to your resisted impulse streak."
+        }
+    }
+
+    /** Parks an impulse buy in the 24-Hour Cool-Off Wishlist (#2). */
+    fun parkImpulseForCoolOff(itemName: String, amountCents: Long, accountId: Long?, accountName: String) {
+        if (amountCents <= 0L) return
+        viewModelScope.launch {
+            val id = repository.parkCoolOffItem(itemName, amountCents, accountId, accountName)
+            if (id != null) {
+                statusMessage.value = "Parked for 24h cool-off. Revisit tomorrow with fresh eyes!"
+            }
+        }
+    }
+
+    /** Purchases a parked Cool-Off item against the live-evaluated checking account (#2 + #6 Undo). */
+    fun buyCoolOffItem(item: CoolOffItemEntity, accountId: Long, accountName: String) {
+        viewModelScope.launch {
+            invalidateUndoState()
+            val ticket = repository.resolveCoolOffAsPurchased(item.id, accountId, accountName)
+            if (ticket != null) {
+                issueUndoTicket(ticket)
+            } else {
+                statusMessage.value = "Unable to complete purchase: account unavailable"
+            }
+        }
+    }
+
+    /** Marks a parked Cool-Off item as skipped & saved (#2). */
+    fun skipCoolOffItem(item: CoolOffItemEntity) {
+        viewModelScope.launch {
+            repository.resolveCoolOffAsSkipped(item.id)
+            statusMessage.value = "Impulse resisted! Added to your saved streak."
+        }
+    }
+
+    /** Executes the 4-second Undo rollback (#6) if the active ticket is still valid. */
+    fun undoLastAction() {
+        val current = activeUndoTicketFlow.value ?: return
+        val consumed = undoTicketManager.consumeIfValid(current.tokenId, System.currentTimeMillis())
+        activeUndoTicketFlow.value = null
+        if (consumed == null) {
+            statusMessage.value = "Undo window expired"
+            return
+        }
+        viewModelScope.launch {
+            val rolledBack = repository.rollbackUndoTicket(consumed)
+            statusMessage.value = if (rolledBack) {
+                "Action undone"
+            } else {
+                "Unable to undo: record changed"
+            }
+        }
+    }
+
+    fun dismissUndoTicket() {
+        invalidateUndoState()
+    }
+
+    /** Executes One-Tap Monthly Cycle Reset (#3), invalidating any pending Undo ticket first. */
+    fun confirmCycleReset() {
+        val preview = uiState.value.cycleResetPreview
+        if (!preview.hasChanges) {
+            statusMessage.value = "Cycle is already fresh"
+            return
+        }
+        viewModelScope.launch {
+            invalidateUndoState()
+            repository.resetMonthlyCycle()
+            statusMessage.value = "Started new monthly cycle"
         }
     }
 
@@ -188,6 +395,7 @@ class WhimSafeViewModel(
 
     fun updateAccountBalance(account: AccountEntity, newBalanceDollars: Double) {
         viewModelScope.launch {
+            invalidateUndoState()
             repository.addOrUpdateAccount(
                 account.copy(
                     balanceCents = (newBalanceDollars * 100.0).roundToLong(),
@@ -205,7 +413,7 @@ class WhimSafeViewModel(
     fun addSavingsGoal(name: String, targetDollars: Double, monthlyDollars: Double) {
         viewModelScope.launch {
             repository.addSavingsGoal(
-                com.whimsafe.app.data.local.SavingsGoalEntity(
+                SavingsGoalEntity(
                     name = name.trim(),
                     targetAmountCents = (targetDollars * 100.0).roundToLong().coerceAtLeast(0L),
                     monthlyContributionCents = (monthlyDollars * 100.0).roundToLong().coerceAtLeast(0L)
@@ -215,7 +423,7 @@ class WhimSafeViewModel(
         }
     }
 
-    fun toggleSavingsGoalPause(goal: com.whimsafe.app.data.local.SavingsGoalEntity) {
+    fun toggleSavingsGoalPause(goal: SavingsGoalEntity) {
         viewModelScope.launch { repository.toggleSavingsGoalPause(goal) }
     }
 
@@ -223,8 +431,13 @@ class WhimSafeViewModel(
         val cents = (amountDollars * 100.0).roundToLong()
         if (cents <= 0L) return
         viewModelScope.launch {
-            repository.contributeToSavingsGoal(goalId, fromAccountId, cents)
-            statusMessage.value = "Savings goal contribution recorded"
+            invalidateUndoState()
+            val ticket = repository.contributeToSavingsGoal(goalId, fromAccountId, cents)
+            if (ticket != null) {
+                issueUndoTicket(ticket)
+            } else {
+                statusMessage.value = "Contribution skipped (use a checking or cash account)"
+            }
         }
     }
 
@@ -262,8 +475,13 @@ class WhimSafeViewModel(
         val cents = (paymentDollars * 100.0).roundToLong()
         if (cents <= 0L) return
         viewModelScope.launch {
-            repository.logDebtPayment(debtId, fromAccountId, cents)
-            statusMessage.value = "Debt payment logged & balance updated"
+            invalidateUndoState()
+            val ticket = repository.logDebtPayment(debtId, fromAccountId, cents)
+            if (ticket != null) {
+                issueUndoTicket(ticket)
+            } else {
+                statusMessage.value = "Unable to log debt payment"
+            }
         }
     }
 
@@ -273,7 +491,12 @@ class WhimSafeViewModel(
 
     fun updateDaysUntilPayday(days: Int) {
         viewModelScope.launch {
-            repository.updateSettings { it.copy(daysUntilNextPayday = days.coerceIn(1, 31)) }
+            repository.updateSettings {
+                it.copy(
+                    paydayScheduleType = PaydayScheduleType.MANUAL,
+                    daysUntilNextPayday = days.coerceIn(1, 31)
+                )
+            }
         }
     }
 
@@ -322,7 +545,7 @@ class WhimSafeViewModel(
     }
 
     fun askLocalAi(question: String) {
-        if (question.isBlank()) return
+        if (question.isBlank() || isAiBusy.value) return
         viewModelScope.launch {
             isAiBusy.value = true
             try {
@@ -340,7 +563,7 @@ class WhimSafeViewModel(
         }
     }
 
-    fun saveUserProfile(profile: com.whimsafe.app.data.local.UserProfileEntity) {
+    fun saveUserProfile(profile: UserProfileEntity) {
         viewModelScope.launch {
             repository.saveUserProfile(profile)
             statusMessage.value = "Profile updated in encrypted vault"
@@ -353,9 +576,20 @@ class WhimSafeViewModel(
 
     fun resetToEmptyState() {
         viewModelScope.launch {
+            invalidateUndoState()
             repository.clearAllData()
             statusMessage.value = "Cleared demo data. Add your real accounts or import a CSV."
         }
+    }
+
+    private fun issueUndoTicket(ticket: UndoTicket) {
+        undoTicketManager.issue(ticket)
+        activeUndoTicketFlow.value = ticket
+    }
+
+    private fun invalidateUndoState() {
+        undoTicketManager.invalidateAll()
+        activeUndoTicketFlow.value = null
     }
 
     private data class CoreFinanceBundle(
@@ -364,7 +598,7 @@ class WhimSafeViewModel(
         val budgets: List<BudgetCategoryEntity>,
         val bills: List<RecurringBillEntity>,
         val debts: List<DebtEntity>,
-        val savingsGoals: List<com.whimsafe.app.data.local.SavingsGoalEntity> = emptyList()
+        val savingsGoals: List<SavingsGoalEntity> = emptyList()
     )
 
     class Factory(
