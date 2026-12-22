@@ -32,14 +32,26 @@ class MediaPipeLlmProvider(private val context: Context) {
 
     fun isModelFilePresent(modelName: String): Boolean {
         val file = resolveTrustedModelFile(modelName) ?: return false
-        return file.exists() && file.isFile && file.canRead() && file.length() > 1_000_000L
+        val spec = LocalModelCatalog.findByFileName(file.name)
+        val check = ModelIntegrityVerifier.verifyFile(
+            file = file,
+            expectedSha256Hex = spec?.expectedSha256Hex,
+            minSizeBytes = spec?.minSizeBytes ?: 1_000_000L
+        )
+        return check.isLoadable
     }
 
     suspend fun generate(modelName: String, prompt: String): Result<String> = withContext(Dispatchers.Default) {
         val file = resolveTrustedModelFile(modelName)
             ?: return@withContext Result.failure(SecurityException("Rejected untrusted model path: $modelName"))
-        if (!file.exists() || !file.canRead()) {
-            return@withContext Result.failure(IllegalStateException("Local .task model not installed in app-private storage."))
+        val spec = LocalModelCatalog.findByFileName(file.name)
+        val verification = ModelIntegrityVerifier.verifyFile(
+            file = file,
+            expectedSha256Hex = spec?.expectedSha256Hex,
+            minSizeBytes = spec?.minSizeBytes ?: 1_000_000L
+        )
+        if (!verification.isLoadable) {
+            return@withContext Result.failure(SecurityException("Model integrity check failed: ${verification.detail}"))
         }
         try {
             val llm = getOrCreateInference(file.canonicalPath)

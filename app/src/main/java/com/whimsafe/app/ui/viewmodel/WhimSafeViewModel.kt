@@ -2,6 +2,7 @@
 
 package com.whimsafe.app.ui.viewmodel
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -9,6 +10,7 @@ import com.whimsafe.app.ai.AiChatResponse
 import com.whimsafe.app.ai.AiEngineStatus
 import com.whimsafe.app.ai.BudgetStrategy
 import com.whimsafe.app.ai.GeneratedBudgetPlan
+import com.whimsafe.app.ai.InstalledModelStatus
 import com.whimsafe.app.ai.LocalAiEngine
 import com.whimsafe.app.ai.StatementAnalysisReport
 import com.whimsafe.app.data.local.AccountEntity
@@ -27,6 +29,9 @@ import com.whimsafe.app.data.local.UserProfileEntity
 import com.whimsafe.app.data.repository.FinanceRepository
 import com.whimsafe.app.data.repository.UndoTicket
 import com.whimsafe.app.data.repository.UndoTicketManager
+import com.whimsafe.app.diagnostics.BlackBoxLogger
+import com.whimsafe.app.diagnostics.HardwareSelfTestReport
+import com.whimsafe.app.diagnostics.HardwareSelfTestRunner
 import com.whimsafe.app.domain.BalanceBreakdown
 import com.whimsafe.app.domain.BillAutoMatcher
 import com.whimsafe.app.domain.BillMatchSuggestion
@@ -85,7 +90,14 @@ data class WhimSafeUiState(
     val isAiBusy: Boolean = false,
     val isPrivacyMasked: Boolean = false,
     val activeUndoTicket: UndoTicket? = null,
-    val statusMessage: String? = null
+    val statusMessage: String? = null,
+    // Phase 2 Milestone 3 diagnostics & model manager state (#15, #17, #20):
+    val selfTestReport: HardwareSelfTestReport? = null,
+    val isSelfTestRunning: Boolean = false,
+    val installedModels: List<InstalledModelStatus> = emptyList(),
+    val freeStorageMb: Long = 0L,
+    val blackBoxEntryCount: Int = 0,
+    val blackBoxPreview: String = ""
 )
 
 private data class AiUiBundle(
@@ -107,9 +119,19 @@ private data class QoLStateBundle(
     val currentDate: LocalDate
 )
 
+private data class DiagnosticsBundle(
+    val selfTestReport: HardwareSelfTestReport? = null,
+    val isSelfTestRunning: Boolean = false,
+    val installedModels: List<InstalledModelStatus> = emptyList(),
+    val freeStorageMb: Long = 0L,
+    val blackBoxEntryCount: Int = 0,
+    val blackBoxPreview: String = ""
+)
+
 class WhimSafeViewModel(
     private val repository: FinanceRepository,
-    private val aiEngine: LocalAiEngine
+    private val aiEngine: LocalAiEngine,
+    private val selfTestRunner: HardwareSelfTestRunner? = null
 ) : ViewModel() {
 
     private val extraDebtCents = MutableStateFlow(20_000L)
@@ -120,11 +142,12 @@ class WhimSafeViewModel(
     private val isAiBusy = MutableStateFlow(false)
     private val statusMessage = MutableStateFlow<String?>(null)
 
-    // Phase 2 Milestone 1 & 2 reactive UI state flows
+    // Phase 2 Milestone 1, 2 & 3 reactive UI state flows
     private val isPrivacyMaskedFlow = MutableStateFlow(false)
     private val activeUndoTicketFlow = MutableStateFlow<UndoTicket?>(null)
     private val pendingImportPreviewFlow = MutableStateFlow<PendingImportPreview?>(null)
     private val currentDateFlow = MutableStateFlow(LocalDate.now())
+    private val diagnosticsBundleFlow = MutableStateFlow(DiagnosticsBundle())
     private val undoTicketManager = UndoTicketManager()
 
     private val aiBundle = combine(
@@ -177,8 +200,9 @@ class WhimSafeViewModel(
         coreData,
         profileAndDecisions,
         aiBundle,
-        qolBundle
-    ) { core, (decisions, settings, profile), ai, qol ->
+        qolBundle,
+        diagnosticsBundleFlow
+    ) { core, (decisions, settings, profile), ai, qol, diag ->
         val paydayCountdown = PaydayCountdownCalculator.compute(qol.currentDate, settings)
         val effectiveSettings = settings.copy(daysUntilNextPayday = paydayCountdown.effectiveDaysUntilPayday)
 
@@ -232,7 +256,13 @@ class WhimSafeViewModel(
             isAiBusy = ai.isBusy,
             isPrivacyMasked = qol.isPrivacyMasked,
             activeUndoTicket = qol.activeUndoTicket,
-            statusMessage = ai.statusMessage
+            statusMessage = ai.statusMessage,
+            selfTestReport = diag.selfTestReport,
+            isSelfTestRunning = diag.isSelfTestRunning,
+            installedModels = diag.installedModels,
+            freeStorageMb = diag.freeStorageMb,
+            blackBoxEntryCount = diag.blackBoxEntryCount,
+            blackBoxPreview = diag.blackBoxPreview
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), WhimSafeUiState())
 
@@ -240,7 +270,75 @@ class WhimSafeViewModel(
         viewModelScope.launch {
             repository.ensureSeeded()
             refreshAiStatus()
+            refreshDiagnosticsState()
         }
+    }
+
+    /** Refreshes Local Model Manager statuses, free storage, and Black-Box log counters (#17 & #20). */
+    fun refreshDiagnosticsState() {
+        viewModelScope.launch {
+            val models = runCatching { aiEngine.modelManager.listModelStatuses() }.getOrDefault(emptyList())
+            val freeMb = runCatching { aiEngine.modelManager.getFreeStorageMb() }.getOrDefault(0L)
+            diagnosticsBundleFlow.value = diagnosticsBundleFlow.value.copy(
+                installedModels = models,
+                freeStorageMb = freeMb,
+                blackBoxEntryCount = BlackBoxLogger.entryCount(),
+                blackBoxPreview = BlackBoxLogger.readScrubbedLog()
+            )
+        }
+    }
+
+    /** Runs the 1-tap In-App Hardware & AI Self-Test panel checks (#15). */
+    fun runHardwareSelfTest() {
+        val runner = selfTestRunner ?: return
+        viewModelScope.launch {
+            diagnosticsBundleFlow.value = diagnosticsBundleFlow.value.copy(isSelfTestRunning = true)
+            try {
+                val report = runner.runSelfTest(uiState.value.settings)
+                diagnosticsBundleFlow.value = diagnosticsBundleFlow.value.copy(
+                    selfTestReport = report,
+                    isSelfTestRunning = false
+                )
+                refreshAiStatus()
+                refreshDiagnosticsState()
+            } finally {
+                diagnosticsBundleFlow.value = diagnosticsBundleFlow.value.copy(isSelfTestRunning = false)
+            }
+        }
+    }
+
+    fun buildShareableDiagnosticReport(): String {
+        val runner = selfTestRunner ?: return "Diagnostics runner unavailable."
+        val report = diagnosticsBundleFlow.value.selfTestReport ?: return "Run Self-Test first."
+        return runner.exportPiiFreeMarkdown(report, BlackBoxLogger.readScrubbedLog())
+    }
+
+    fun importLocalModelUri(uri: Uri, targetFileName: String) {
+        viewModelScope.launch {
+            val result = aiEngine.modelManager.importModelFromUri(uri, targetFileName)
+            if (result.isSuccess) {
+                statusMessage.value = "Verified & installed $targetFileName"
+            } else {
+                statusMessage.value = "Model import rejected: ${result.exceptionOrNull()?.message ?: "invalid file"}"
+            }
+            refreshAiStatus()
+            refreshDiagnosticsState()
+        }
+    }
+
+    fun deleteLocalModel(fileName: String) {
+        viewModelScope.launch {
+            aiEngine.modelManager.deleteModel(fileName)
+            statusMessage.value = "Removed local model $fileName"
+            refreshAiStatus()
+            refreshDiagnosticsState()
+        }
+    }
+
+    fun clearBlackBoxLog() {
+        BlackBoxLogger.clear()
+        refreshDiagnosticsState()
+        statusMessage.value = "Cleared local Black-Box log"
     }
 
     private fun refreshAiStatus() {
@@ -706,11 +804,12 @@ class WhimSafeViewModel(
 
     class Factory(
         private val repository: FinanceRepository,
-        private val aiEngine: LocalAiEngine
+        private val aiEngine: LocalAiEngine,
+        private val selfTestRunner: HardwareSelfTestRunner? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return WhimSafeViewModel(repository, aiEngine) as T
+            return WhimSafeViewModel(repository, aiEngine, selfTestRunner) as T
         }
     }
 }

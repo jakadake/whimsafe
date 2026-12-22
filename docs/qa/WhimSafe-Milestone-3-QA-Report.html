@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 Jacob Haapoja. Created 2026-12-03. All rights reserved. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>WhimSafe — Milestone 3 QA &amp; Verification Report</title>
+<style>
+  @page { size: letter; margin: 0.55in; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", -apple-system, Arial, sans-serif; color: #0B1D3A; margin: 0; font-size: 10.5pt; line-height: 1.45; }
+  .hero { background: #0B1D3A; color: #FFFFFF; padding: 22px 26px; border-radius: 12px; border-bottom: 4px solid #22D3EE; margin-bottom: 18px; }
+  .hero h1 { margin: 0 0 6px 0; font-size: 20pt; letter-spacing: -0.3px; }
+  .hero .sub { color: #CBD5E1; font-size: 10pt; margin: 0; }
+  .badges { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .badge { background: rgba(34, 211, 238, 0.16); border: 1px solid #22D3EE; color: #CFFAFE; padding: 3px 10px; border-radius: 999px; font-size: 8.5pt; font-weight: 600; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 18px; }
+  .kpi { background: #F8FAFC; border: 1px solid #CBD5E1; border-top: 3px solid #0B1D3A; border-radius: 8px; padding: 10px 12px; }
+  .kpi .label { font-size: 8pt; text-transform: uppercase; color: #475569; font-weight: 600; }
+  .kpi .val { font-size: 16pt; font-weight: 700; color: #0B1D3A; margin-top: 2px; }
+  .kpi .note { font-size: 8pt; color: #0891B2; font-weight: 600; }
+  h2 { font-size: 13pt; color: #0B1D3A; border-bottom: 2px solid #CBD5E1; padding-bottom: 4px; margin: 18px 0 8px 0; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 9pt; }
+  th { background: #0B1D3A; color: #FFFFFF; text-align: left; padding: 6px 8px; font-weight: 600; }
+  td { border-bottom: 1px solid #CBD5E1; padding: 5px 8px; vertical-align: top; }
+  tr:nth-child(even) td { background: #F8FAFC; }
+  .pass { color: #047857; font-weight: 700; }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 6px; font-size: 8pt; font-weight: 600; background: #E0F7FA; color: #0B1D3A; }
+  .footer { margin-top: 18px; padding-top: 8px; border-top: 1px solid #CBD5E1; font-size: 8.5pt; color: #475569; display: flex; justify-content: space-between; }
+  .page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+  <div class="hero">
+    <h1>WhimSafe — Alpha Phase 2 Milestone 3 QA Report</h1>
+    <p class="sub">Branch: <strong>v2.0.0-alpha2-dev</strong> &bull; Scope: Local AI Resilience, Model Manager &amp; Tester Telemetry (#12&ndash;#15, #17, #20)</p>
+    <div class="badges">
+      <span class="badge">BUILD: PASS (APK Verified)</span>
+      <span class="badge">TESTS: 22 Suites / 96 Passed / 0 Failed</span>
+      <span class="badge">AUDIT GATE: 0 Open Issues</span>
+      <span class="badge">BENCHMARK REPORT: PII-Free Verified</span>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="label">Unit Test Suites</div><div class="val">22 / 22</div><div class="note">10 Base + 4 M1 + 4 M2 + 4 M3</div></div>
+    <div class="kpi"><div class="label">Total Test Cases</div><div class="val">96 Passed</div><div class="note">0 Failed &bull; 0 Errors</div></div>
+    <div class="kpi"><div class="label">Static Audit Gate</div><div class="val">0 Issues</div><div class="note">75 Files &bull; 26/26 Icons</div></div>
+    <div class="kpi"><div class="label">Security Controls</div><div class="val">All Intact</div><div class="note">Zero INTERNET Perm</div></div>
+  </div>
+
+  <h2>1. Milestone 3 Feature Coverage Matrix (#12&ndash;#15, #17, #20)</h2>
+  <table>
+    <thead><tr><th>ID</th><th>Feature</th><th>Key Modules</th><th>QA Status</th></tr></thead>
+    <tbody>
+      <tr><td><strong>#12</strong></td><td>PII-Free Diagnostic Unit Test &amp; Benchmark Report Generator</td><td><code>BenchmarkReportFormatter.kt</code>, Gradle <code>generateDiagnosticTestReport</code> &rarr; <code>WhimSafe-Diagnostic-Benchmark-Report.md</code></td><td class="pass">PASS</td></tr>
+      <tr><td><strong>#13</strong></td><td>Bundled Small Finance-Specialized Local AI Model Architecture</td><td><code>LocalModelCatalog.kt</code>, <code>LocalModelManager.kt</code> (bundled asset + local picker import, AICore-independent)</td><td class="pass">PASS</td></tr>
+      <tr><td><strong>#14</strong></td><td>Complexity-Aware Local AI Router</td><td><code>AiQueryRouter.kt</code>, <code>LocalAiEngine.kt</code>, <code>AiCoachScreen.kt</code> (Tier Badge &amp; routing reason)</td><td class="pass">PASS</td></tr>
+      <tr><td><strong>#15</strong></td><td>In-App Hardware &amp; AI Self-Test Diagnostics Panel</td><td><code>HardwareSelfTestRunner.kt</code>, <code>DiagnosticsPanel.kt</code>, Profile toggle + PII-free Share Sheet export</td><td class="pass">PASS</td></tr>
+      <tr><td><strong>#17</strong></td><td>Local Model Manager w/ SHA-256 &amp; Thermal/Battery Guard</td><td><code>ModelIntegrityVerifier.kt</code> (64 KB streaming SHA-256), <code>DeviceHealthGuard.kt</code> (&lt;15% battery / MODERATE thermal / &lt;512 MB RAM)</td><td class="pass">PASS</td></tr>
+      <tr><td><strong>#20</strong></td><td>Local PII-Scrubbed Crash &amp; Freeze Black-Box Log</td><td><code>BlackBoxLogger.kt</code>, <code>BlackBoxSanitizer</code> (double-scrubs PII + currency + paths), installed in <code>WhimSafeApplication</code></td><td class="pass">PASS</td></tr>
+    </tbody>
+  </table>
+
+  <h2>2. Pre-Test Fine-Toothed Static Audit Gate</h2>
+  <table>
+    <thead><tr><th>Audit Check</th><th>Scope Verified</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>Mandatory Copyright Headers</td><td>All 75 Kotlin files + <code>ARCHITECTURE.md</code>, <code>docs/ARCHITECTURE.md</code>, <code>ART_ASSET_MANIFEST.md</code></td><td class="pass">PASS (0 missing)</td></tr>
+      <tr><td>Art Asset Manifest Parity</td><td>All 26 semantic icons in <code>WhimSafeIcons</code> cataloged 1:1 in <code>ART_ASSET_MANIFEST.md</code></td><td class="pass">PASS (26/26)</td></tr>
+      <tr><td>Model Catalog &amp; Containment</td><td>2 curated slots in <code>LocalModelCatalog.ALL</code>; strict <code>filesDir/models/</code> canonical-path containment</td><td class="pass">PASS (2/2)</td></tr>
+      <tr><td>Security &amp; Frozen Reference Check</td><td>Zero <code>INTERNET</code> perm, <code>FLAG_SECURE</code>, <code>PRAGMA secure_delete=ON</code>, <code>G:</code> untouched</td><td class="pass">PASS (0 issues)</td></tr>
+    </tbody>
+  </table>
+
+  <div class="page-break"></div>
+  <h2>3. JUnit 4 Test Suite Execution Results (22 Suites / 96 Tests)</h2>
+  <table>
+    <thead><tr><th>Suite</th><th>Category</th><th>Tests</th><th>Fail / Err</th><th>Time (s)</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>10 Alpha Kit 1 Baseline Suites</td><td><span class="pill">Baseline</span></td><td>42</td><td>0 / 0</td><td>0.456</td><td class="pass">PASS</td></tr>
+      <tr><td>4 Milestone 1 Suites (#1&ndash;#8)</td><td><span class="pill">Milestone 1</span></td><td>24</td><td>0 / 0</td><td>0.063</td><td class="pass">PASS</td></tr>
+      <tr><td>4 Milestone 2 Suites (#9&ndash;#11, #19)</td><td><span class="pill">Milestone 2</span></td><td>16</td><td>0 / 0</td><td>0.267</td><td class="pass">PASS</td></tr>
+      <tr><td><code>Milestone3IntendedUseTest</code></td><td><span class="pill">M3 Round 1: Intended Use</span></td><td>5</td><td>0 / 0</td><td>0.009</td><td class="pass">PASS</td></tr>
+      <tr><td><code>Milestone3EdgeCasesTest</code></td><td><span class="pill">M3 Round 2: Edge Cases</span></td><td>4</td><td>0 / 0</td><td>0.019</td><td class="pass">PASS</td></tr>
+      <tr><td><code>Milestone3AdversarialTest</code></td><td><span class="pill">M3 Round 3: Adversarial</span></td><td>4</td><td>0 / 0</td><td>0.028</td><td class="pass">PASS</td></tr>
+      <tr><td><code>Milestone3EndToEndFlowTest</code></td><td><span class="pill">M3 E2E Integration</span></td><td>1</td><td>0 / 0</td><td>0.007</td><td class="pass">PASS</td></tr>
+    </tbody>
+  </table>
+
+  <h2>4. Resolved Findings &amp; Security Verification</h2>
+  <ul>
+    <li><strong>Gradle 9.3.1 Kotlin DSL Script Fixes:</strong> Added explicit <code>import java.time.Instant</code> (resolving Gradle <code>Project.java</code> shadowing) and replaced a local <code>data class</code> inside <code>doLast</code> with a lightweight map to satisfy Kotlin 2.x script IR compilation.</li>
+    <li><strong>Tamper &amp; Traversal Hardening:</strong> Verified 1-bit `.task` weight corruption immediately returns <code>CHECKSUM_MISMATCH</code> and blocks load; path traversal and non-`.task` extensions are rejected before disk I/O.</li>
+    <li><strong>Zero-Leak Black-Box &amp; Benchmark Exports:</strong> Verified SSNs, card PANs, emails, phone numbers, dollar amounts, <code>balanceCents</code> fields, and <code>C:\Users\...</code> paths are stripped 100% before writing to disk.</li>
+  </ul>
+
+  <div class="footer">
+    <span>Copyright &copy; 2026 Jacob Haapoja. Created 2026-12-03. All rights reserved.</span>
+    <span>Generated 2026-12-22 &bull; WhimSafe Alpha Phase 2 (Milestone 3)</span>
+  </div>
+</body>
+</html>

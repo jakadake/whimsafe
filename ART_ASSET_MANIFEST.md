@@ -34,7 +34,11 @@
 | `Reconcile` | `Icons.Default.CompareArrows` | `24x24dp` Vector XML | Import Preview Dialog (`#22D3EE`) | Balanced opposing sync arrows representing manual Whim-to-bank settlement reconciliation. |
 | `AutoMatch` | `Icons.Default.AutoFixHigh` | `22x22dp` Vector XML | Bill Card / Picker (`#22D3EE`) | Clean geometric sparkle-wand signifying automatic recurring bill detection. |
 | `LeakCatcher` | `Icons.Default.WaterDrop` | `24x24dp` Vector XML | Leak Catcher Hero (`#22D3EE` on `#0B1D3A`) | Crisp geometric droplet with subtle cyan highlight symbolizing small-drip spending leaks. |
-| `MerchantRule` | `Icons.Default.Rule` | `22x22dp` Vector XML | Merchant Dictionary Card (`#22D3EE`) | Minimal checklist/rule lines conveying deterministic on-device merchant categorization. |
+| `MerchantRule` | `Icons.AutoMirrored.Filled.Rule` | `22x22dp` Vector XML | Merchant Dictionary Card (`#22D3EE`) | Minimal checklist/rule lines conveying deterministic on-device merchant categorization. |
+| `ModelManager` | `Icons.Default.Memory` | `22x22dp` Vector XML | Local Model Manager (`#22D3EE`) | Minimal on-device silicon chip silhouette with clean pins symbolizing offline `.task` weights. |
+| `ThermalGuard` | `Icons.Default.Thermostat` | `20x20dp` Vector XML | AI Guardrail Pill (`#D97706` amber) | Crisp thermometer emblem signaling active thermal/battery hardware protection. |
+| `Diagnostics` | `Icons.Default.MonitorHeart` | `22x22dp` Vector XML | Hardware Self-Test Card (`#22D3EE`) | Clean pulse waveform inside a rounded frame conveying 1-tap hardware & AI health checks. |
+| `BlackBoxLog` | `Icons.Default.BugReport` | `22x22dp` Vector XML | Black-Box Crash Log (`#0A1628`) | Geometric shielded insect/recorder emblem representing local PII-scrubbed crash capture. |
 
 ---
 

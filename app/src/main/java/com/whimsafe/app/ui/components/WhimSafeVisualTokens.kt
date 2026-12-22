@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CreditCard
@@ -17,9 +18,12 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
@@ -102,4 +106,10 @@ object WhimSafeIcons {
     val AutoMatch: ImageVector = Icons.Default.AutoFixHigh
     val LeakCatcher: ImageVector = Icons.Default.WaterDrop
     val MerchantRule: ImageVector = Icons.AutoMirrored.Filled.Rule
+
+    // Phase 2 Milestone 3 semantic icons (#13-#15, #17, #20)
+    val ModelManager: ImageVector = Icons.Default.Memory
+    val ThermalGuard: ImageVector = Icons.Default.Thermostat
+    val Diagnostics: ImageVector = Icons.Default.MonitorHeart
+    val BlackBoxLog: ImageVector = Icons.Default.BugReport
 }

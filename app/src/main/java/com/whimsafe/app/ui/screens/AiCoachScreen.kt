@@ -86,16 +86,34 @@ fun AiCoachScreen(
                         color = OnEmeraldContainer
                     )
                     Text(
-                        text = "Active Engine: ${state.aiStatus.activeBackendName}",
+                        text = "Active Tier: ${state.aiStatus.activeBackendName}",
                         style = MaterialTheme.typography.titleMedium,
                         color = OnEmeraldContainer
                     )
                     Text(
-                        text = "Cascade: Gemini Nano (${if (state.aiStatus.geminiNanoReady) "Ready" else "Unavailable"}) → " +
-                            "MediaPipe LLM (${if (state.aiStatus.mediaPipeModelReady) "Loaded" else "No .task file"}) → Fast Local Engine (Always Ready)",
+                        text = "Router Cascade: AICore Gemini Nano (${if (state.aiStatus.geminiNanoReady) "Ready" else "Unavailable"}) • " +
+                            "Small Finance LLM (${if (state.aiStatus.mediaPipeModelReady) "Verified" else "Not Installed"}) • Fast Engine (<10ms)",
                         style = MaterialTheme.typography.labelMedium,
                         color = OnEmeraldContainer.copy(alpha = 0.85f)
                     )
+                    if (state.aiStatus.guardrailActive && !state.aiStatus.guardrailReason.isNullOrBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = WhimSafeIcons.ThermalGuard,
+                                contentDescription = "Thermal or Battery Guard Active",
+                                tint = com.whimsafe.app.ui.theme.AmberCaution
+                            )
+                            Text(
+                                text = state.aiStatus.guardrailReason,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = com.whimsafe.app.ui.theme.AmberCaution
+                            )
+                        }
+                    }
                 }
             }
             if (state.isAiBusy) {
@@ -250,7 +268,8 @@ fun AiCoachScreen(
                     state.aiChatResponse?.let { reply ->
                         Text(reply.answer, style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "${reply.engineUsed} • ${reply.latencyMs}ms",
+                            "${reply.engineUsed} • ${reply.latencyMs}ms" +
+                                if (reply.routingReason.isNotBlank()) " • ${reply.routingReason}" else "",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

@@ -6,9 +6,8 @@
 
 WhimSafe follows an offline-first, encrypted **MVVM + Unidirectional Data Flow (UDF)** architecture built with Kotlin, Jetpack Compose Material 3, Room 2.8.5 + SQLCipher 4.20.0 AES-256 (`whimsafe_encrypted.db`, schema v4), Google Tink 1.24.0 AEAD DataStore, and hardware-backed Android Keystore.
 
-## Milestone 1 & 2 Additions (v2.0.0-alpha2-dev)
-- **Room `v3 -> v4` (`MIGRATION_3_4`)**: Adds `cool_off_items` (`CoolOffItemEntity`, `CoolOffItemDao`) for the 24-Hour Cool-Off Wishlist (`#2`).
-- **Room `v4 -> v5` (`MIGRATION_4_5`)**: Extends `transactions` (reconciliation/dedup `#9`), extends `recurring_bills` (smart bill auto-matching `#10`), and adds `merchant_rules` (`MerchantRuleEntity`, unique `normalizedPattern` index, `#19`).
+## Milestone 1, 2 & 3 Additions (v2.0.0-alpha2-dev)
+- **Room `v3 -> v4 -> v5` (`MIGRATION_3_4`, `MIGRATION_4_5`)**: Adds `cool_off_items` (`#2`), reconciliation/dedup columns (`#9`), smart bill auto-match columns (`#10`), and `merchant_rules` (`#19`).
 - **Tink Prefs Codec (`UserFinanceSettingsCodec`)**: Backward-compatible v1 (5-field) -> v2 (9-field) serialization for Auto-Countdown Payday (`#5`) and persisted Collapsible Waterfall (`#7`, collapsed by default).
-- **Pure-Kotlin Domain Engines**: M1 (`PaydayCountdownCalculator`, `CycleResetEngine`, `CoolOffPolicy`, `UndoTicketManager`, `AiStarterPrompts`) + M2 (`MerchantDictionaryEngine`, `TransactionReconciler`, `BillAutoMatcher`, `LeakCatcherEngine`).
-- **Modular Visual Boundary**: `WhimSafeVisualTokens.kt` (`LocalPrivacyMasked`, 22 `WhimSafeIcons`, `WhimSafeVisualTokens`) mapped 1:1 to [../ART_ASSET_MANIFEST.md](../ART_ASSET_MANIFEST.md).
+- **Local AI Resilience & Telemetry (M3)**: `LocalModelCatalog` (2 slots, `#13`), `LocalModelManager` + `ModelIntegrityVerifier` + `DeviceHealthGuard` (`#17`), `AiQueryRouter` (`#14`), `HardwareSelfTestRunner` + `DiagnosticsPanel` (`#15`), `BlackBoxLogger` (`#20`), and `BenchmarkReportFormatter` + Gradle `generateDiagnosticTestReport` (`#12`).
+- **Modular Visual Boundary**: `WhimSafeVisualTokens.kt` (`LocalPrivacyMasked`, 26 `WhimSafeIcons`, `WhimSafeVisualTokens`) mapped 1:1 to [../ART_ASSET_MANIFEST.md](../ART_ASSET_MANIFEST.md).

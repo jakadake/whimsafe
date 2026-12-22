@@ -8,6 +8,8 @@ import com.whimsafe.app.data.local.PreferencesStore
 import com.whimsafe.app.data.local.WhimSafeDatabase
 import com.whimsafe.app.data.remote.AuthProvider
 import com.whimsafe.app.data.repository.FinanceRepository
+import com.whimsafe.app.diagnostics.BlackBoxLogger
+import com.whimsafe.app.diagnostics.HardwareSelfTestRunner
 import com.whimsafe.app.security.LocalAuthService
 
 class WhimSafeApplication : Application() {
@@ -15,6 +17,15 @@ class WhimSafeApplication : Application() {
     val preferencesStore: PreferencesStore by lazy { PreferencesStore(this) }
     val repository: FinanceRepository by lazy { FinanceRepository(database, preferencesStore) }
     val localAiEngine: LocalAiEngine by lazy { LocalAiEngine(this) }
+    val hardwareSelfTestRunner: HardwareSelfTestRunner by lazy {
+        HardwareSelfTestRunner(this, database, localAiEngine)
+    }
     // Swap to RemoteAuthProvider implementation when migrating to client/server auth
     val authProvider: AuthProvider by lazy { LocalAuthService(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Install local PII-scrubbed crash & freeze Black-Box Log (#20) early at process startup
+        BlackBoxLogger.install(this)
+    }
 }

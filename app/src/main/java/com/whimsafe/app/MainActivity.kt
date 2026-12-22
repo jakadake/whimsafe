@@ -142,7 +142,7 @@ class MainActivity : FragmentActivity() {
 
                     isVaultUnlocked -> {
                         val vm: WhimSafeViewModel = viewModel(
-                            factory = WhimSafeViewModel.Factory(app.repository, app.localAiEngine)
+                            factory = WhimSafeViewModel.Factory(app.repository, app.localAiEngine, app.hardwareSelfTestRunner)
                         )
                         WhimSafeAppShell(viewModel = vm, onLockVault = { isVaultUnlocked = false })
                     }

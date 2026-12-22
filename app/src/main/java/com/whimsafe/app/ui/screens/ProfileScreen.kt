@@ -12,22 +12,27 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.whimsafe.app.ai.InstalledModelStatus
 import com.whimsafe.app.data.local.UserProfileEntity
+import com.whimsafe.app.diagnostics.HardwareSelfTestReport
 import com.whimsafe.app.domain.CycleResetPreview
 import com.whimsafe.app.domain.InitialSetupStateMachine
 import com.whimsafe.app.domain.PaydayCountdownResult
@@ -39,12 +44,24 @@ fun ProfileScreen(
     profile: UserProfileEntity?,
     paydayCountdown: PaydayCountdownResult? = null,
     cycleResetPreview: CycleResetPreview? = null,
+    selfTestReport: HardwareSelfTestReport? = null,
+    isSelfTestRunning: Boolean = false,
+    installedModels: List<InstalledModelStatus> = emptyList(),
+    freeStorageMb: Long = 0L,
+    blackBoxEntryCount: Int = 0,
+    blackBoxPreview: String = "",
     onSaveProfile: (UserProfileEntity) -> Unit,
     onConfirmCycleReset: () -> Unit = {},
+    onRunSelfTest: () -> Unit = {},
+    onBuildShareableReport: () -> String = { "" },
+    onImportModelUri: (Uri, String) -> Unit = { _, _ -> },
+    onDeleteModel: (String) -> Unit = {},
+    onClearBlackBoxLog: () -> Unit = {},
     onLockVault: () -> Unit
 ) {
     val context = LocalContext.current
     var showCycleResetDialog by remember { mutableStateOf(false) }
+    var showAlphaDiagnostics by remember { mutableStateOf(false) }
     var fullName by remember(profile?.fullName) { mutableStateOf(profile?.fullName ?: "") }
     var dob by remember(profile?.dateOfBirthIso) { mutableStateOf(profile?.dateOfBirthIso ?: "") }
     var street by remember(profile?.streetAddress) { mutableStateOf(profile?.streetAddress ?: "") }
@@ -138,6 +155,43 @@ fun ProfileScreen(
                         }
                     }
                 }
+            }
+        }
+        // Alpha Tester Diagnostics toggle (#15, #17, #20)
+        item {
+            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Alpha Tester Diagnostics", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Hardware Self-Test, Local Model Manager & Black-Box Crash Log",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = showAlphaDiagnostics, onCheckedChange = { showAlphaDiagnostics = it })
+                }
+            }
+        }
+        if (showAlphaDiagnostics) {
+            item {
+                DiagnosticsPanel(
+                    selfTestReport = selfTestReport,
+                    isSelfTestRunning = isSelfTestRunning,
+                    installedModels = installedModels,
+                    freeStorageMb = freeStorageMb,
+                    blackBoxEntryCount = blackBoxEntryCount,
+                    blackBoxPreview = blackBoxPreview,
+                    onRunSelfTest = onRunSelfTest,
+                    onBuildShareableReport = onBuildShareableReport,
+                    onImportModelUri = onImportModelUri,
+                    onDeleteModel = onDeleteModel,
+                    onClearBlackBoxLog = onClearBlackBoxLog
+                )
             }
         }
     }

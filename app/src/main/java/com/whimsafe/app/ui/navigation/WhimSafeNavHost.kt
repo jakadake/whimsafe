@@ -259,8 +259,19 @@ fun WhimSafeAppShell(
                         profile = state.userProfile,
                         paydayCountdown = state.paydayCountdown,
                         cycleResetPreview = state.cycleResetPreview,
+                        selfTestReport = state.selfTestReport,
+                        isSelfTestRunning = state.isSelfTestRunning,
+                        installedModels = state.installedModels,
+                        freeStorageMb = state.freeStorageMb,
+                        blackBoxEntryCount = state.blackBoxEntryCount,
+                        blackBoxPreview = state.blackBoxPreview,
                         onSaveProfile = viewModel::saveUserProfile,
                         onConfirmCycleReset = viewModel::confirmCycleReset,
+                        onRunSelfTest = viewModel::runHardwareSelfTest,
+                        onBuildShareableReport = viewModel::buildShareableDiagnosticReport,
+                        onImportModelUri = viewModel::importLocalModelUri,
+                        onDeleteModel = viewModel::deleteLocalModel,
+                        onClearBlackBoxLog = viewModel::clearBlackBoxLog,
                         onLockVault = {
                             viewModel.resetTransientSecurityState()
                             onLockVault()

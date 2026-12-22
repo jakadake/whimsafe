@@ -4,6 +4,7 @@ package com.whimsafe.app.ai
 
 import android.content.Context
 import com.whimsafe.app.data.local.DebtEntity
+import com.whimsafe.app.data.local.MerchantRuleEntity
 import com.whimsafe.app.data.local.RecurringBillEntity
 import com.whimsafe.app.data.local.TransactionEntity
 import com.whimsafe.app.data.local.UserFinanceSettings
@@ -16,43 +17,65 @@ data class AiEngineStatus(
     val activeBackendName: String,
     val geminiNanoReady: Boolean,
     val mediaPipeModelReady: Boolean,
-    val privacyBadge: String = "100% On-Device • Zero Cloud Upload • PII Anonymized"
+    val privacyBadge: String = "100% On-Device • Zero Cloud Upload • PII Anonymized",
+    // Phase 2 Milestone 3 additions (#14 & #17, backward-compatible defaults):
+    val activeTier: AiExecutionTier = AiExecutionTier.FAST_ENGINE,
+    val guardrailActive: Boolean = false,
+    val guardrailReason: String? = null
 )
 
 data class AiChatResponse(
     val answer: String,
     val engineUsed: String,
-    val latencyMs: Long
+    val latencyMs: Long,
+    // Phase 2 Milestone 3 additions (#14 & #17, backward-compatible defaults):
+    val routingTier: AiExecutionTier = AiExecutionTier.FAST_ENGINE,
+    val routingReason: String = "",
+    val guardrailActive: Boolean = false
 )
 
 /**
- * 3-Tier Local-First AI Cascade:
- *   1. Gemini Nano (Android AICore / ML Kit GenAI Prompt API)
- *   2. MediaPipe Tasks GenAI (Local quantized Gemma .task file)
- *   3. Ultra-Fast Deterministic Local Financial Engine (<10ms fallback)
+ * Complexity-Aware 3-Tier Local-First AI Cascade (Phase 2 #13, #14, #17):
+ *   - Tier 0: Ultra-Fast Deterministic Kotlin Financial Engine (`<10ms`) — simple math & safe fallback
+ *   - Tier 2: Bundled / Sideloaded Small Finance-Specialized Model (LiteRT `.task`, SHA-256 verified, AICore-independent)
+ *   - Tier 1: Gemini Nano (Android AICore / ML Kit GenAI Prompt API) — optional smarter tier for multi-goal trade-offs
  *
- * Every prompt sent to Tier 1 or Tier 2 is first scrubbed through DataAnonymizer
- * (redacting PANs, SSNs, IBANs, account/routing numbers, emails, phones, and
- * pseudonymizing bank/lender/account names).
+ * Security & Hardware Guarantees:
+ * - Every prompt sent to Tier 1 or Tier 2 is scrubbed through [DataAnonymizer.anonymizeForAiPrompt].
+ * - [DeviceHealthGuard] blocks LLM inference under low battery (<15% unplugged), thermal throttling
+ *   (>= MODERATE), or low available RAM (<512 MB), automatically routing to Tier 0.
  */
 class LocalAiEngine(context: Context) {
 
+    private val appContext = context.applicationContext
     private val geminiNano = GeminiNanoProvider()
-    private val mediaPipe = MediaPipeLlmProvider(context.applicationContext)
+    private val mediaPipe = MediaPipeLlmProvider(appContext)
+    val modelManager = LocalModelManager(appContext)
+    private val healthProvider = AndroidDeviceHealthProvider(appContext)
+
+    fun getDeviceHealthSnapshot(): DeviceHealthSnapshot = healthProvider.snapshot()
 
     suspend fun detectStatus(settings: UserFinanceSettings): AiEngineStatus = withContext(Dispatchers.Default) {
         val nanoReady = geminiNano.isAvailable()
-        val mpReady = mediaPipe.isModelFilePresent(settings.localLlmModelPath)
-        val active = when {
-            settings.preferredAiMode == "FAST_HEURISTIC" -> "Local Fast Engine (<10ms)"
-            nanoReady && (settings.preferredAiMode == "AUTO_LOCAL" || settings.preferredAiMode == "GEMINI_NANO") -> "Gemini Nano (AICore On-Device)"
-            mpReady && (settings.preferredAiMode == "AUTO_LOCAL" || settings.preferredAiMode == "MEDIAPIPE") -> "MediaPipe Local LLM (LiteRT)"
-            else -> "Local Fast Engine (On-Device)"
+        val preferredModel = resolveActiveModelFileName(settings)
+        val mpReady = modelManager.verifyModelBeforeLoad(preferredModel).isLoadable
+        val health = healthProvider.snapshot()
+        val guard = DeviceHealthGuard.evaluate(health)
+
+        val activeTier = when {
+            settings.preferredAiMode == "FAST_HEURISTIC" || !guard.allowLlmInference -> AiExecutionTier.FAST_ENGINE
+            nanoReady && (settings.preferredAiMode == "AUTO_LOCAL" || settings.preferredAiMode == "GEMINI_NANO") -> AiExecutionTier.AICORE_GEMINI_NANO
+            mpReady && (settings.preferredAiMode == "AUTO_LOCAL" || settings.preferredAiMode == "MEDIAPIPE") -> AiExecutionTier.SMALL_FINANCE_LLM
+            else -> AiExecutionTier.FAST_ENGINE
         }
+
         AiEngineStatus(
-            activeBackendName = active,
+            activeBackendName = activeTier.displayName,
             geminiNanoReady = nanoReady,
-            mediaPipeModelReady = mpReady
+            mediaPipeModelReady = mpReady,
+            activeTier = activeTier,
+            guardrailActive = !guard.allowLlmInference,
+            guardrailReason = guard.reason
         )
     }
 
@@ -81,15 +104,17 @@ class LocalAiEngine(context: Context) {
             ${basePlan.summary}
         """.trimIndent()
 
-        val (enrichedText, engineName) = runLocalLlmOrFallback(
+        val execution = executeRoutedInference(
             settings = settings,
+            userQuery = strategy.label,
+            isStructuredTaskSummary = true,
             rawPrompt = prompt,
             fallbackText = basePlan.summary,
             sensitiveNames = sensitiveNames
         )
         basePlan.copy(
-            summary = enrichedText,
-            engineUsed = engineName,
+            summary = execution.text,
+            engineUsed = execution.tier.displayName,
             latencyMs = (System.currentTimeMillis() - start).coerceAtLeast(1L)
         )
     }
@@ -98,7 +123,7 @@ class LocalAiEngine(context: Context) {
         settings: UserFinanceSettings,
         rawCsv: String,
         targetAccountId: Long,
-        learnedRules: List<com.whimsafe.app.data.local.MerchantRuleEntity> = emptyList()
+        learnedRules: List<MerchantRuleEntity> = emptyList()
     ): StatementAnalysisReport = withContext(Dispatchers.Default) {
         val start = System.currentTimeMillis()
         val scrubbedCsv = DataAnonymizer.redactPii(rawCsv)
@@ -111,15 +136,17 @@ class LocalAiEngine(context: Context) {
             Top categories: ${baseReport.topLeaks.joinToString("; ")}
         """.trimIndent()
 
-        val (enrichedText, engineName) = runLocalLlmOrFallback(
+        val execution = executeRoutedInference(
             settings = settings,
+            userQuery = "statement summary",
+            isStructuredTaskSummary = true,
             rawPrompt = prompt,
             fallbackText = baseReport.narrative,
             sensitiveNames = emptyList()
         )
         baseReport.copy(
-            narrative = enrichedText,
-            engineUsed = engineName,
+            narrative = execution.text,
+            engineUsed = execution.tier.displayName,
             latencyMs = (System.currentTimeMillis() - start).coerceAtLeast(1L)
         )
     }
@@ -150,41 +177,89 @@ class LocalAiEngine(context: Context) {
             User question: $question
         """.trimIndent()
 
-        val (answer, engineName) = runLocalLlmOrFallback(
+        val execution = executeRoutedInference(
             settings = settings,
+            userQuery = question,
+            isStructuredTaskSummary = false,
             rawPrompt = prompt,
             fallbackText = deterministicAnswer,
             sensitiveNames = sensitiveNames
         )
         AiChatResponse(
-            answer = answer,
-            engineUsed = engineName,
-            latencyMs = (System.currentTimeMillis() - start).coerceAtLeast(1L)
+            answer = execution.text,
+            engineUsed = execution.tier.displayName,
+            latencyMs = (System.currentTimeMillis() - start).coerceAtLeast(1L),
+            routingTier = execution.tier,
+            routingReason = execution.routingReason,
+            guardrailActive = execution.guardrailActive
         )
     }
 
-    private suspend fun runLocalLlmOrFallback(
+    private data class RoutedExecutionResult(
+        val text: String,
+        val tier: AiExecutionTier,
+        val routingReason: String,
+        val guardrailActive: Boolean
+    )
+
+    private suspend fun executeRoutedInference(
         settings: UserFinanceSettings,
+        userQuery: String,
+        isStructuredTaskSummary: Boolean,
         rawPrompt: String,
         fallbackText: String,
-        sensitiveNames: List<String> = emptyList()
-    ): Pair<String, String> {
-        val prompt = DataAnonymizer.anonymizeForAiPrompt(rawPrompt, sensitiveNames)
-        if (settings.preferredAiMode == "FAST_HEURISTIC") {
-            return fallbackText to "Local Fast Engine (<10ms)"
+        sensitiveNames: List<String>
+    ): RoutedExecutionResult {
+        val complexity = AiQueryRouter.classifyComplexity(userQuery, isStructuredTaskSummary)
+        val health = healthProvider.snapshot()
+        val preferredModel = resolveActiveModelFileName(settings)
+        val smallModelReady = modelManager.verifyModelBeforeLoad(preferredModel).isLoadable
+        val nanoReady = if (complexity == AiQueryComplexity.SIMPLE_DETERMINISTIC && settings.preferredAiMode == "AUTO_LOCAL") {
+            false // Skip AICore IPC on simple math queries for <10ms latency
+        } else {
+            geminiNano.isAvailable()
         }
-        if (settings.preferredAiMode == "AUTO_LOCAL" || settings.preferredAiMode == "GEMINI_NANO") {
-            val nanoResult = geminiNano.generate(prompt)
-            if (nanoResult.isSuccess) {
-                return nanoResult.getOrThrow() to "Gemini Nano (AICore On-Device)"
+
+        val decision = AiQueryRouter.route(
+            complexity = complexity,
+            preferredAiMode = settings.preferredAiMode,
+            geminiNanoReady = nanoReady,
+            smallModelReady = smallModelReady,
+            deviceHealth = health
+        )
+
+        val anonymizedPrompt = DataAnonymizer.anonymizeForAiPrompt(rawPrompt, sensitiveNames)
+
+        for (tier in decision.preferredOrder) {
+            when (tier) {
+                AiExecutionTier.FAST_ENGINE -> {
+                    return RoutedExecutionResult(fallbackText, tier, decision.routingReason, decision.guardrailActive)
+                }
+                AiExecutionTier.AICORE_GEMINI_NANO -> {
+                    val res = geminiNano.generate(anonymizedPrompt)
+                    if (res.isSuccess) {
+                        return RoutedExecutionResult(res.getOrThrow(), tier, decision.routingReason, decision.guardrailActive)
+                    }
+                }
+                AiExecutionTier.SMALL_FINANCE_LLM -> {
+                    val res = mediaPipe.generate(preferredModel, anonymizedPrompt)
+                    if (res.isSuccess) {
+                        return RoutedExecutionResult(res.getOrThrow(), tier, decision.routingReason, decision.guardrailActive)
+                    }
+                }
             }
         }
-        if (settings.preferredAiMode == "AUTO_LOCAL" || settings.preferredAiMode == "MEDIAPIPE") {
-            val mpResult = mediaPipe.generate(settings.localLlmModelPath, prompt)
-            if (mpResult.isSuccess) {
-                return mpResult.getOrThrow() to "MediaPipe Local LLM (LiteRT)"
-            }
+
+        return RoutedExecutionResult(fallbackText, AiExecutionTier.FAST_ENGINE, decision.routingReason, decision.guardrailActive)
+    }
+
+    /** Prefers the bundled/installed Finance Mini model if present, otherwise uses settings.localLlmModelPath. */
+    private fun resolveActiveModelFileName(settings: UserFinanceSettings): String {
+        val financeMini = LocalModelCatalog.FINANCE_MINI.fileName
+        return if (modelManager.verifyModelBeforeLoad(financeMini).isLoadable) {
+            financeMini
+        } else {
+            settings.localLlmModelPath
         }
-        return fallbackText to "Local Fast Engine (On-Device)"
     }
 }
