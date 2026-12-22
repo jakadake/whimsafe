@@ -97,11 +97,12 @@ class LocalAiEngine(context: Context) {
     suspend fun analyzeStatement(
         settings: UserFinanceSettings,
         rawCsv: String,
-        targetAccountId: Long
+        targetAccountId: Long,
+        learnedRules: List<com.whimsafe.app.data.local.MerchantRuleEntity> = emptyList()
     ): StatementAnalysisReport = withContext(Dispatchers.Default) {
         val start = System.currentTimeMillis()
         val scrubbedCsv = DataAnonymizer.redactPii(rawCsv)
-        val baseReport = LocalFinancialAnalyzer.analyzeStatementText(scrubbedCsv, targetAccountId)
+        val baseReport = LocalFinancialAnalyzer.analyzeStatementText(scrubbedCsv, targetAccountId, learnedRules)
         if (baseReport.parsed.transactions.isEmpty()) return@withContext baseReport
 
         val prompt = """

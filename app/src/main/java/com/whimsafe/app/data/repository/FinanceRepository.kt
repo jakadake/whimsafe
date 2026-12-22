@@ -12,17 +12,29 @@ import com.whimsafe.app.data.local.CoolOffStatus
 import com.whimsafe.app.data.local.DebtEntity
 import com.whimsafe.app.data.local.DemoDataSeeder
 import com.whimsafe.app.data.local.ImpulseDecisionEntity
+import com.whimsafe.app.data.local.MerchantRuleEntity
 import com.whimsafe.app.data.local.PreferencesStore
 import com.whimsafe.app.data.local.RecurringBillEntity
 import com.whimsafe.app.data.local.SavingsGoalEntity
 import com.whimsafe.app.data.local.TransactionEntity
+import com.whimsafe.app.data.local.TransactionSource
 import com.whimsafe.app.data.local.TransactionType
 import com.whimsafe.app.data.local.UserFinanceSettings
 import com.whimsafe.app.data.local.UserProfileEntity
 import com.whimsafe.app.data.local.WhimSafeDatabase
+import com.whimsafe.app.domain.BillAutoMatcher
 import com.whimsafe.app.domain.CoolOffPolicy
+import com.whimsafe.app.domain.MerchantDictionaryEngine
+import com.whimsafe.app.domain.WhimReconciliationMatch
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
+
+/** Summary returned after atomically committing a reconciled statement import (#9 + #10). */
+data class ImportCommitSummary(
+    val newTransactionsInserted: Int,
+    val whimsReconciled: Int,
+    val billsAutoMarkedPaid: Int
+)
 
 /**
  * Single source of truth mediating encrypted SQLCipher Room storage and Tink encrypted settings.
@@ -47,6 +59,7 @@ class FinanceRepository(
     val savingsGoals: Flow<List<SavingsGoalEntity>> = db.savingsGoalDao().observeAll()
     val impulseDecisions: Flow<List<ImpulseDecisionEntity>> = db.impulseDecisionDao().observeRecent()
     val pendingCoolOffItems: Flow<List<CoolOffItemEntity>> = db.coolOffItemDao().observePending()
+    val merchantRules: Flow<List<MerchantRuleEntity>> = db.merchantRuleDao().observeAll()
     val settings: Flow<UserFinanceSettings> = prefs.settingsFlow
     val userProfile: Flow<UserProfileEntity?> = db.userProfileDao().observeProfile()
 
@@ -99,7 +112,8 @@ class FinanceRepository(
                     category = "Impulse & Fun",
                     amountCents = amountCents,
                     type = TransactionType.EXPENSE,
-                    isFrivolous = true
+                    isFrivolous = true,
+                    source = TransactionSource.MANUAL_WHIM
                 )
             )
 
@@ -227,7 +241,8 @@ class FinanceRepository(
                     category = "Impulse & Fun",
                     amountCents = item.amountCents,
                     type = TransactionType.EXPENSE,
-                    isFrivolous = true
+                    isFrivolous = true,
+                    source = TransactionSource.MANUAL_WHIM
                 )
             )
 
@@ -517,6 +532,7 @@ class FinanceRepository(
 
     suspend fun clearAllData() {
         db.withTransaction {
+            db.merchantRuleDao().clearAll()
             db.coolOffItemDao().clearAll()
             db.savingsGoalDao().clearAll()
             db.transactionDao().clearAll()
@@ -525,6 +541,172 @@ class FinanceRepository(
             db.budgetCategoryDao().clearAll()
             db.impulseDecisionDao().clearAll()
             db.accountDao().clearAll()
+        }
+    }
+
+    /**
+     * Upserts an On-Device Merchant Learning Dictionary override (#19) AND retroactively updates
+     * matching existing transactions in the local encrypted vault so Leak Catcher updates instantly.
+     */
+    suspend fun recategorizeMerchantAndTransactions(
+        rawMerchant: String,
+        category: String,
+        isFrivolous: Boolean
+    ): Int {
+        val built = MerchantDictionaryEngine.buildRule(rawMerchant, category, isFrivolous) ?: return 0
+        return db.withTransaction {
+            val existingRule = db.merchantRuleDao().getByPattern(built.normalizedPattern)
+            val toSave = if (existingRule != null) {
+                existingRule.copy(
+                    displayLabel = built.displayLabel,
+                    category = built.category,
+                    isFrivolous = built.isFrivolous,
+                    hitCount = existingRule.hitCount + 1,
+                    updatedEpochMs = built.updatedEpochMs
+                )
+            } else {
+                built
+            }
+            db.merchantRuleDao().upsert(toSave)
+
+            var updatedTxCount = 0
+            val allTxs = db.transactionDao().getAllOnce()
+            for (tx in allTxs) {
+                val normTx = MerchantDictionaryEngine.normalizeMerchant(tx.merchant)
+                if (normTx == built.normalizedPattern ||
+                    (built.normalizedPattern.length >= 3 && normTx.contains(built.normalizedPattern))
+                ) {
+                    db.transactionDao().update(
+                        tx.copy(
+                            category = built.category,
+                            isFrivolous = built.isFrivolous && tx.type == TransactionType.EXPENSE
+                        )
+                    )
+                    updatedTxCount++
+                }
+            }
+            updatedTxCount
+        }
+    }
+
+    suspend fun deleteMerchantRule(ruleId: Long) {
+        db.merchantRuleDao().deleteById(ruleId)
+    }
+
+    suspend fun clearAllMerchantRules() {
+        db.merchantRuleDao().clearAll()
+    }
+
+    /**
+     * Saves a Smart Bill Auto-Matching rule (#10) from the Example Transaction Picker dialog.
+     */
+    suspend fun updateBillAutoMatch(
+        billId: Long,
+        matchPattern: String,
+        tolerancePercent: Int,
+        exampleTransactionId: Long?
+    ) {
+        val bill = db.recurringBillDao().getById(billId) ?: return
+        val cleanPattern = if (matchPattern.isBlank()) "" else MerchantDictionaryEngine.normalizeMerchant(matchPattern)
+        val clampedTol = tolerancePercent.coerceIn(
+            BillAutoMatcher.MIN_TOLERANCE_PERCENT,
+            BillAutoMatcher.MAX_TOLERANCE_PERCENT
+        )
+        db.recurringBillDao().update(
+            bill.copy(
+                matchPattern = cleanPattern,
+                amountTolerancePercent = clampedTol,
+                exampleTransactionId = exampleTransactionId
+            )
+        )
+    }
+
+    /**
+     * Atomically commits a previewed CSV/statement import (#9 + #10 + #19):
+     * 1. Inserts non-duplicate [newTransactions].
+     * 2. Reconciles each confirmed [WhimReconciliationMatch] to its exact settled bank amount,
+     *    adjusting the account balance and Impulse budget by the **settlement delta only**
+     *    (`settled - original`) so posted transactions are never double-counted.
+     * 3. Marks confirmed auto-matched recurring bills as paid and stamps `lastAutoMatchedEpochMs`.
+     * 4. Increments `hitCount` on learned merchant rules that fired during parsing.
+     */
+    suspend fun applyImportReconciliationPlan(
+        newTransactions: List<TransactionEntity>,
+        confirmedWhimMatches: List<WhimReconciliationMatch>,
+        confirmedBillMatches: Map<Long, Long>, // billId -> matchedTxEpochMs
+        matchedRuleIds: List<Long>
+    ): ImportCommitSummary {
+        val now = System.currentTimeMillis()
+        return db.withTransaction {
+            if (newTransactions.isNotEmpty()) {
+                db.transactionDao().insertAll(newTransactions)
+            }
+
+            var reconciledCount = 0
+            val impulseCat = db.budgetCategoryDao().getAllOnce().firstOrNull {
+                it.name.contains("Impulse", ignoreCase = true) || it.group == BudgetGroup.WANTS
+            }
+            var cumulativeBudgetDelta = 0L
+
+            for (match in confirmedWhimMatches) {
+                val existingWhim = db.transactionDao().getById(match.whimTransaction.id) ?: continue
+                if (existingWhim.isReconciled) continue
+
+                val settled = match.incomingTransaction.amountCents
+                val delta = settled - existingWhim.amountCents
+                db.transactionDao().update(
+                    existingWhim.copy(
+                        amountCents = settled,
+                        originalWhimAmountCents = existingWhim.amountCents,
+                        isReconciled = true,
+                        source = TransactionSource.RECONCILED_WHIM,
+                        importFingerprint = match.incomingTransaction.importFingerprint
+                    )
+                )
+
+                // Adjust account balance by settlement delta ONLY (never double-deduct!)
+                if (delta != 0L) {
+                    db.accountDao().getById(existingWhim.accountId)?.let { acct ->
+                        val updatedBal = if (acct.type == AccountType.CREDIT_CARD) {
+                            (acct.balanceCents + delta).coerceAtLeast(0L)
+                        } else {
+                            (acct.balanceCents - delta).coerceAtLeast(0L)
+                        }
+                        db.accountDao().update(acct.copy(balanceCents = updatedBal, lastSyncedEpochMs = now))
+                    }
+                    cumulativeBudgetDelta += delta
+                }
+                reconciledCount++
+            }
+
+            if (impulseCat != null && cumulativeBudgetDelta != 0L) {
+                db.budgetCategoryDao().update(
+                    impulseCat.copy(
+                        spentThisMonthCents = (impulseCat.spentThisMonthCents + cumulativeBudgetDelta).coerceAtLeast(0L)
+                    )
+                )
+            }
+
+            var billsMarked = 0
+            for ((billId, txEpochMs) in confirmedBillMatches) {
+                val bill = db.recurringBillDao().getById(billId) ?: continue
+                if (!bill.isPaidThisCycle) {
+                    db.recurringBillDao().update(
+                        bill.copy(isPaidThisCycle = true, lastAutoMatchedEpochMs = txEpochMs)
+                    )
+                    billsMarked++
+                }
+            }
+
+            for (ruleId in matchedRuleIds) {
+                db.merchantRuleDao().incrementHitCount(ruleId, now)
+            }
+
+            ImportCommitSummary(
+                newTransactionsInserted = newTransactions.size,
+                whimsReconciled = reconciledCount,
+                billsAutoMarkedPaid = billsMarked
+            )
         }
     }
 }

@@ -31,6 +31,10 @@
 | `VerdictSafe` | `Icons.Default.CheckCircle` | `22x22dp` Vector XML | Ice Cyan Verdict Card (`#0A1628`) | Confident geometric checkmark inside a rounded shield-circle. |
 | `VerdictCaution` | `Icons.Default.Warning` | `22x22dp` Vector XML | Amber Verdict Card (`#78350F`) | Rounded triangle caution glyph with balanced exclamation stroke. |
 | `VerdictWait` | `Icons.Default.Shield` | `22x22dp` Vector XML | Coral Verdict Card (`#7F1D1D`) | Protective pause-shield emblem signaling "hold off to protect bills/reserves." |
+| `Reconcile` | `Icons.Default.CompareArrows` | `24x24dp` Vector XML | Import Preview Dialog (`#22D3EE`) | Balanced opposing sync arrows representing manual Whim-to-bank settlement reconciliation. |
+| `AutoMatch` | `Icons.Default.AutoFixHigh` | `22x22dp` Vector XML | Bill Card / Picker (`#22D3EE`) | Clean geometric sparkle-wand signifying automatic recurring bill detection. |
+| `LeakCatcher` | `Icons.Default.WaterDrop` | `24x24dp` Vector XML | Leak Catcher Hero (`#22D3EE` on `#0B1D3A`) | Crisp geometric droplet with subtle cyan highlight symbolizing small-drip spending leaks. |
+| `MerchantRule` | `Icons.Default.Rule` | `22x22dp` Vector XML | Merchant Dictionary Card (`#22D3EE`) | Minimal checklist/rule lines conveying deterministic on-device merchant categorization. |
 
 ---
 

@@ -45,6 +45,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions ORDER BY epochMs DESC LIMIT :limit")
     fun observeRecent(limit: Int = 50): Flow<List<TransactionEntity>>
 
+    @Query("SELECT * FROM transactions ORDER BY epochMs DESC")
+    suspend fun getAllOnce(): List<TransactionEntity>
+
     @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): TransactionEntity?
 
@@ -53,6 +56,9 @@ interface TransactionDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(txs: List<TransactionEntity>)
+
+    @Update
+    suspend fun update(tx: TransactionEntity)
 
     /** Removes a single transaction by primary key — used exclusively by atomic Undo rollback (#6). */
     @Query("DELETE FROM transactions WHERE id = :id")
@@ -97,6 +103,9 @@ interface RecurringBillDao {
 
     @Query("SELECT * FROM recurring_bills ORDER BY dueDayOfMonth ASC")
     suspend fun getAllOnce(): List<RecurringBillEntity>
+
+    @Query("SELECT * FROM recurring_bills WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): RecurringBillEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(bill: RecurringBillEntity): Long
@@ -239,5 +248,33 @@ interface CoolOffItemDao {
     suspend fun deleteById(id: Long)
 
     @Query("DELETE FROM cool_off_items")
+    suspend fun clearAll()
+}
+
+/**
+ * DAO for the On-Device Merchant Learning Dictionary (`merchant_rules` table, added in DB schema v5).
+ * Rules are ordered by usage frequency (`hitCount DESC`) so the user's most-used overrides surface first.
+ */
+@Dao
+interface MerchantRuleDao {
+    @Query("SELECT * FROM merchant_rules ORDER BY hitCount DESC, displayLabel ASC")
+    fun observeAll(): Flow<List<MerchantRuleEntity>>
+
+    @Query("SELECT * FROM merchant_rules")
+    suspend fun getAllOnce(): List<MerchantRuleEntity>
+
+    @Query("SELECT * FROM merchant_rules WHERE normalizedPattern = :pattern LIMIT 1")
+    suspend fun getByPattern(pattern: String): MerchantRuleEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(rule: MerchantRuleEntity): Long
+
+    @Query("UPDATE merchant_rules SET hitCount = hitCount + 1, updatedEpochMs = :nowMs WHERE id = :id")
+    suspend fun incrementHitCount(id: Long, nowMs: Long)
+
+    @Query("DELETE FROM merchant_rules WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM merchant_rules")
     suspend fun clearAll()
 }

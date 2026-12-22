@@ -17,6 +17,7 @@ import com.whimsafe.app.data.local.BudgetCategoryEntity
 import com.whimsafe.app.data.local.CoolOffItemEntity
 import com.whimsafe.app.data.local.DebtEntity
 import com.whimsafe.app.data.local.ImpulseDecisionEntity
+import com.whimsafe.app.data.local.MerchantRuleEntity
 import com.whimsafe.app.data.local.PaydayScheduleType
 import com.whimsafe.app.data.local.RecurringBillEntity
 import com.whimsafe.app.data.local.SavingsGoalEntity
@@ -27,14 +28,20 @@ import com.whimsafe.app.data.repository.FinanceRepository
 import com.whimsafe.app.data.repository.UndoTicket
 import com.whimsafe.app.data.repository.UndoTicketManager
 import com.whimsafe.app.domain.BalanceBreakdown
+import com.whimsafe.app.domain.BillAutoMatcher
+import com.whimsafe.app.domain.BillMatchSuggestion
 import com.whimsafe.app.domain.CoolOffPolicy
 import com.whimsafe.app.domain.CycleResetEngine
 import com.whimsafe.app.domain.CycleResetPreview
 import com.whimsafe.app.domain.DebtPayoffCalculator
 import com.whimsafe.app.domain.ImpulseEvaluation
+import com.whimsafe.app.domain.LeakCatcherEngine
+import com.whimsafe.app.domain.LeakCatcherReport
 import com.whimsafe.app.domain.PaydayCountdownCalculator
 import com.whimsafe.app.domain.PaydayCountdownResult
 import com.whimsafe.app.domain.PayoffComparison
+import com.whimsafe.app.domain.ReconciliationPlan
+import com.whimsafe.app.domain.TransactionReconciler
 import com.whimsafe.app.domain.WhimBalanceCalculator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -45,6 +52,13 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.roundToLong
 
+/** Staged CSV/statement import awaiting user confirmation in [ImportReconciliationDialog] (#9 + #10). */
+data class PendingImportPreview(
+    val reconciliationPlan: ReconciliationPlan,
+    val billMatches: List<BillMatchSuggestion>,
+    val matchedRuleIds: List<Long>
+)
+
 data class WhimSafeUiState(
     val accounts: List<AccountEntity> = emptyList(),
     val transactions: List<TransactionEntity> = emptyList(),
@@ -53,12 +67,15 @@ data class WhimSafeUiState(
     val debts: List<DebtEntity> = emptyList(),
     val savingsGoals: List<SavingsGoalEntity> = emptyList(),
     val coolOffItems: List<CoolOffItemEntity> = emptyList(),
+    val merchantRules: List<MerchantRuleEntity> = emptyList(),
     val impulseDecisions: List<ImpulseDecisionEntity> = emptyList(),
     val settings: UserFinanceSettings = UserFinanceSettings(),
     val userProfile: UserProfileEntity? = null,
     val paydayCountdown: PaydayCountdownResult = PaydayCountdownCalculator.compute(LocalDate.now(), UserFinanceSettings()),
     val breakdown: BalanceBreakdown = WhimBalanceCalculator.calculate(emptyList(), emptyList(), emptyList(), emptyList(), UserFinanceSettings()),
     val cycleResetPreview: CycleResetPreview = CycleResetEngine.buildPreview(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), UserFinanceSettings()),
+    val leakReport: LeakCatcherReport = LeakCatcherEngine.analyze(emptyList(), emptyList(), emptyList(), emptyList()),
+    val pendingImportPreview: PendingImportPreview? = null,
     val extraDebtPaymentCents: Long = 20_000L,
     val payoffComparison: PayoffComparison = DebtPayoffCalculator.compareStrategies(emptyList(), 20_000L),
     val aiStatus: AiEngineStatus = AiEngineStatus("Detecting local AI...", false, false),
@@ -83,8 +100,10 @@ private data class AiUiBundle(
 
 private data class QoLStateBundle(
     val coolOffItems: List<CoolOffItemEntity>,
+    val merchantRules: List<MerchantRuleEntity>,
     val isPrivacyMasked: Boolean,
     val activeUndoTicket: UndoTicket?,
+    val pendingImportPreview: PendingImportPreview?,
     val currentDate: LocalDate
 )
 
@@ -101,9 +120,10 @@ class WhimSafeViewModel(
     private val isAiBusy = MutableStateFlow(false)
     private val statusMessage = MutableStateFlow<String?>(null)
 
-    // Phase 2 Milestone 1 reactive UI state flows
+    // Phase 2 Milestone 1 & 2 reactive UI state flows
     private val isPrivacyMaskedFlow = MutableStateFlow(false)
     private val activeUndoTicketFlow = MutableStateFlow<UndoTicket?>(null)
+    private val pendingImportPreviewFlow = MutableStateFlow<PendingImportPreview?>(null)
     private val currentDateFlow = MutableStateFlow(LocalDate.now())
     private val undoTicketManager = UndoTicketManager()
 
@@ -120,17 +140,20 @@ class WhimSafeViewModel(
 
     private val qolBundle = combine(
         repository.pendingCoolOffItems,
+        repository.merchantRules,
         isPrivacyMaskedFlow,
         activeUndoTicketFlow,
         currentDateFlow
-    ) { coolOffs, masked, undoTicket, today ->
+    ) { coolOffs, rules, masked, undoTicket, today ->
         QoLStateBundle(
             coolOffItems = CoolOffPolicy.sortForDisplay(coolOffs, System.currentTimeMillis()),
+            merchantRules = rules,
             isPrivacyMasked = masked,
             activeUndoTicket = undoTicket,
+            pendingImportPreview = null,
             currentDate = today
         )
-    }
+    }.combine(pendingImportPreviewFlow) { bundle, preview -> bundle.copy(pendingImportPreview = preview) }
 
     private val coreData = combine(
         repository.accounts,
@@ -176,6 +199,12 @@ class WhimSafeViewModel(
             settings = effectiveSettings
         )
         val comparison = DebtPayoffCalculator.compareStrategies(core.debts, ai.extraDebtCents)
+        val leakReport = LeakCatcherEngine.analyze(
+            transactions = core.transactions,
+            budgets = core.budgets,
+            debts = core.debts,
+            impulseDecisions = decisions
+        )
 
         WhimSafeUiState(
             accounts = core.accounts,
@@ -185,12 +214,15 @@ class WhimSafeViewModel(
             debts = core.debts,
             savingsGoals = core.savingsGoals,
             coolOffItems = qol.coolOffItems,
+            merchantRules = qol.merchantRules,
             impulseDecisions = decisions,
             settings = settings,
             userProfile = profile,
             paydayCountdown = paydayCountdown,
             breakdown = breakdown,
             cycleResetPreview = cyclePreview,
+            leakReport = leakReport,
+            pendingImportPreview = qol.pendingImportPreview,
             extraDebtPaymentCents = ai.extraDebtCents,
             payoffComparison = comparison,
             aiStatus = ai.aiStatus,
@@ -532,15 +564,86 @@ class WhimSafeViewModel(
                 val state = uiState.value
                 val defaultAccountId = state.accounts.firstOrNull { it.type == AccountType.CHECKING }?.id
                     ?: state.accounts.firstOrNull()?.id ?: 1L
-                val report = aiEngine.analyzeStatement(state.settings, rawCsv, defaultAccountId)
+                val report = aiEngine.analyzeStatement(state.settings, rawCsv, defaultAccountId, state.merchantRules)
                 statementReport.value = report
                 if (importIntoLedger && report.parsed.transactions.isNotEmpty()) {
-                    repository.importTransactions(report.parsed.transactions)
-                    statusMessage.value = "Imported ${report.parsed.transactions.size} transactions locally"
+                    val plan = TransactionReconciler.reconcile(
+                        incoming = report.parsed.transactions,
+                        existing = state.transactions
+                    )
+                    val nonDuplicateCandidates = plan.newTransactions + plan.whimMatches.map { it.incomingTransaction }
+                    val billMatches = BillAutoMatcher.findAutoMatches(state.bills, nonDuplicateCandidates)
+                    pendingImportPreviewFlow.value = PendingImportPreview(
+                        reconciliationPlan = plan,
+                        billMatches = billMatches,
+                        matchedRuleIds = report.parsed.matchedRuleIds
+                    )
                 }
             } finally {
                 isAiBusy.value = false
             }
+        }
+    }
+
+    /** Commits the user-confirmed reconciliation & bill-match preview atomically (#9 + #10). */
+    fun confirmPendingImport(selectedWhimIds: Set<Long>, selectedBillIds: Set<Long>) {
+        val preview = pendingImportPreviewFlow.value ?: return
+        pendingImportPreviewFlow.value = null
+        viewModelScope.launch {
+            invalidateUndoState()
+            val confirmedWhims = preview.reconciliationPlan.whimMatches.filter { it.whimTransaction.id in selectedWhimIds }
+            val uncheckedWhimIncoming = preview.reconciliationPlan.whimMatches
+                .filter { it.whimTransaction.id !in selectedWhimIds }
+                .map { it.incomingTransaction }
+            val confirmedBills = preview.billMatches
+                .filter { it.bill.id in selectedBillIds }
+                .associate { it.bill.id to it.matchedTransaction.epochMs }
+
+            val summary = repository.applyImportReconciliationPlan(
+                newTransactions = preview.reconciliationPlan.newTransactions + uncheckedWhimIncoming,
+                confirmedWhimMatches = confirmedWhims,
+                confirmedBillMatches = confirmedBills,
+                matchedRuleIds = preview.matchedRuleIds
+            )
+            statusMessage.value = "Imported ${summary.newTransactionsInserted} new • ${summary.whimsReconciled} reconciled • ${summary.billsAutoMarkedPaid} bills paid"
+        }
+    }
+
+    fun dismissPendingImport() {
+        pendingImportPreviewFlow.value = null
+    }
+
+    /** Saves a Smart Bill Auto-Matching rule from the Example Transaction Picker (#10). */
+    fun saveBillAutoMatch(billId: Long, matchPattern: String, tolerancePercent: Int, exampleTransactionId: Long?) {
+        viewModelScope.launch {
+            repository.updateBillAutoMatch(billId, matchPattern, tolerancePercent, exampleTransactionId)
+            statusMessage.value = if (matchPattern.isBlank()) {
+                "Cleared bill auto-match rule"
+            } else {
+                "Saved smart bill auto-match rule (±${tolerancePercent.coerceIn(0, 50)}%)"
+            }
+        }
+    }
+
+    /** Teaches the On-Device Merchant Learning Dictionary (#19) & updates existing matching rows. */
+    fun recategorizeMerchant(rawMerchant: String, category: String, isFrivolous: Boolean) {
+        viewModelScope.launch {
+            val updated = repository.recategorizeMerchantAndTransactions(rawMerchant, category, isFrivolous)
+            statusMessage.value = "Learned rule for $rawMerchant ($updated tx updated)"
+        }
+    }
+
+    fun deleteMerchantRule(ruleId: Long) {
+        viewModelScope.launch {
+            repository.deleteMerchantRule(ruleId)
+            statusMessage.value = "Removed learned merchant rule"
+        }
+    }
+
+    fun clearAllMerchantRules() {
+        viewModelScope.launch {
+            repository.clearAllMerchantRules()
+            statusMessage.value = "Reset all learned merchant rules"
         }
     }
 

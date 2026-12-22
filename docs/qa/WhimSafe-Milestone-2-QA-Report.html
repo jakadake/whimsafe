@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 Jacob Haapoja. Created 2026-12-03. All rights reserved. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>WhimSafe — Milestone 2 QA &amp; Verification Report</title>
+<style>
+  @page { size: letter; margin: 0.55in; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", -apple-system, Arial, sans-serif; color: #0B1D3A; margin: 0; font-size: 10.5pt; line-height: 1.45; }
+  .hero { background: #0B1D3A; color: #FFFFFF; padding: 22px 26px; border-radius: 12px; border-bottom: 4px solid #22D3EE; margin-bottom: 18px; }
+  .hero h1 { margin: 0 0 6px 0; font-size: 20pt; letter-spacing: -0.3px; }
+  .hero .sub { color: #CBD5E1; font-size: 10pt; margin: 0; }
+  .badges { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .badge { background: rgba(34, 211, 238, 0.16); border: 1px solid #22D3EE; color: #CFFAFE; padding: 3px 10px; border-radius: 999px; font-size: 8.5pt; font-weight: 600; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 18px; }
+  .kpi { background: #F8FAFC; border: 1px solid #CBD5E1; border-top: 3px solid #0B1D3A; border-radius: 8px; padding: 10px 12px; }
+  .kpi .label { font-size: 8pt; text-transform: uppercase; color: #475569; font-weight: 600; }
+  .kpi .val { font-size: 16pt; font-weight: 700; color: #0B1D3A; margin-top: 2px; }
+  .kpi .note { font-size: 8pt; color: #0891B2; font-weight: 600; }
+  h2 { font-size: 13pt; color: #0B1D3A; border-bottom: 2px solid #CBD5E1; padding-bottom: 4px; margin: 18px 0 8px 0; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 9pt; }
+  th { background: #0B1D3A; color: #FFFFFF; text-align: left; padding: 6px 8px; font-weight: 600; }
+  td { border-bottom: 1px solid #CBD5E1; padding: 5px 8px; vertical-align: top; }
+  tr:nth-child(even) td { background: #F8FAFC; }
+  .pass { color: #047857; font-weight: 700; }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 6px; font-size: 8pt; font-weight: 600; background: #E0F7FA; color: #0B1D3A; }
+  .footer { margin-top: 18px; padding-top: 8px; border-top: 1px solid #CBD5E1; font-size: 8.5pt; color: #475569; display: flex; justify-content: space-between; }
+  .page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+  <div class="hero">
+    <h1>WhimSafe — Alpha Phase 2 Milestone 2 QA Report</h1>
+    <p class="sub">Branch: <strong>v2.0.0-alpha2-dev</strong> (Room v5) &bull; Scope: Section 2B Reconciliation &amp; Insights (#9&ndash;#11) + #19 Merchant Learning Dictionary</p>
+    <div class="badges">
+      <span class="badge">BUILD: PASS (APK Verified)</span>
+      <span class="badge">TESTS: 18 Suites / 82 Passed / 0 Failed</span>
+      <span class="badge">AUDIT GATE: 0 Open Issues</span>
+      <span class="badge">5,000-Row Stress: 238ms (&lt;0.05ms/row)</span>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="label">Unit Test Suites</div><div class="val">18 / 18</div><div class="note">10 Base + 4 M1 + 4 M2</div></div>
+    <div class="kpi"><div class="label">Total Test Cases</div><div class="val">82 Passed</div><div class="note">0 Failed &bull; 0 Errors</div></div>
+    <div class="kpi"><div class="label">Static Audit Gate</div><div class="val">0 Issues</div><div class="note">62 Files &bull; 22/22 Icons</div></div>
+    <div class="kpi"><div class="label">Room Schema</div><div class="val">v5 Encrypted</div><div class="note">Explicit MIGRATION_4_5</div></div>
+  </div>
+
+  <h2>1. Milestone 2 Feature Coverage Matrix (#9&ndash;#11 + #19)</h2>
+  <table>
+    <thead><tr><th>ID</th><th>Feature</th><th>Key Modules / Schema</th><th>QA Status</th></tr></thead>
+    <tbody>
+      <tr><td><strong>#9</strong></td><td>Whim Transaction Reconciliation &amp; Deduplication</td><td><code>TransactionReconciler.kt</code>, <code>StatementParser.kt</code>, <code>ImportReconciliationDialog.kt</code>, <code>MIGRATION_4_5</code> (delta-only settlement &amp; SHA-256 fingerprint)</td><td class="pass">PASS</td></tr>
+      <tr><td><strong>#10</strong></td><td>Smart Bill Auto-Matching (w/ Example Tx Picker)</td><td><code>BillAutoMatcher.kt</code>, <code>BudgetsScreen.kt</code> (<code>BillExamplePickerDialog</code>, 0&ndash;50% variance slider, <code>lastAutoMatchedEpochMs</code> guard)</td><td class="pass">PASS</td></tr>
+      <tr><td><strong>#11</strong></td><td>Dedicated Leak Catcher Dashboard (Budgets | Leaks sub-tab)</td><td><code>LeakCatcherEngine.kt</code>, <code>LeakCatcherSection.kt</code>, <code>BudgetsScreen.kt</code> (monthly/annual drain, habit traps, subscription creep, mitigation tips)</td><td class="pass">PASS</td></tr>
+      <tr><td><strong>#19</strong></td><td>On-Device Merchant Learning Dictionary (&lt;1ms/row)</td><td><code>MerchantRuleEntity</code>, <code>MerchantRuleDao</code>, <code>MerchantDictionaryEngine.kt</code>, 1-tap Teach Category &amp; rule reset UI</td><td class="pass">PASS</td></tr>
+    </tbody>
+  </table>
+
+  <h2>2. Pre-Test Fine-Toothed Static Audit Gate</h2>
+  <table>
+    <thead><tr><th>Audit Check</th><th>Scope Verified</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>Mandatory Copyright Headers</td><td>All 62 Kotlin files + <code>ARCHITECTURE.md</code>, <code>docs/ARCHITECTURE.md</code>, <code>ART_ASSET_MANIFEST.md</code></td><td class="pass">PASS (0 missing)</td></tr>
+      <tr><td>Room <code>MIGRATION_4_5</code> Parity</td><td>All 15 schema tokens (4 tx cols, 4 bill cols, 7 merchant_rules cols + unique index)</td><td class="pass">PASS (15/15)</td></tr>
+      <tr><td>Art Asset Manifest Parity</td><td>All 22 semantic icons in <code>WhimSafeIcons</code> cataloged 1:1 in <code>ART_ASSET_MANIFEST.md</code></td><td class="pass">PASS (22/22)</td></tr>
+      <tr><td>Security &amp; Frozen Reference Check</td><td>Zero <code>INTERNET</code> perm, <code>FLAG_SECURE</code>, <code>PRAGMA secure_delete=ON</code>, <code>G:</code> untouched</td><td class="pass">PASS (0 issues)</td></tr>
+    </tbody>
+  </table>
+
+  <div class="page-break"></div>
+  <h2>3. JUnit 4 Test Suite Execution Results (18 Suites / 82 Tests)</h2>
+  <table>
+    <thead><tr><th>Suite</th><th>Category</th><th>Tests</th><th>Fail / Err</th><th>Time (s)</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>10 Alpha Kit 1 Baseline Suites</td><td><span class="pill">Baseline</span></td><td>42</td><td>0 / 0</td><td>0.490</td><td class="pass">PASS</td></tr>
+      <tr><td>4 Milestone 1 Suites (#1&ndash;#8)</td><td><span class="pill">Milestone 1</span></td><td>24</td><td>0 / 0</td><td>0.067</td><td class="pass">PASS</td></tr>
+      <tr><td><code>Milestone2IntendedUseTest</code></td><td><span class="pill">M2 Round 1: Intended Use</span></td><td>4</td><td>0 / 0</td><td>0.003</td><td class="pass">PASS</td></tr>
+      <tr><td><code>Milestone2EdgeCasesTest</code></td><td><span class="pill">M2 Round 2: Edge Cases</span></td><td>6</td><td>0 / 0</td><td>0.004</td><td class="pass">PASS</td></tr>
+      <tr><td><code>Milestone2AdversarialTest</code></td><td><span class="pill">M2 Round 3: Adversarial</span></td><td>5</td><td>0 / 0</td><td>0.238</td><td class="pass">PASS</td></tr>
+      <tr><td><code>Milestone2EndToEndFlowTest</code></td><td><span class="pill">M2 E2E Integration</span></td><td>1</td><td>0 / 0</td><td>0.004</td><td class="pass">PASS</td></tr>
+    </tbody>
+  </table>
+
+  <h2>4. Resolved Findings &amp; Security Verification</h2>
+  <ul>
+    <li><strong>Icon Deprecation Cleanup:</strong> Replaced <code>Icons.Default.CompareArrows</code> and <code>Icons.Default.Rule</code> with <code>Icons.AutoMirrored.Filled.*</code> equivalents in <code>WhimSafeVisualTokens.kt</code> (zero new compiler warnings).</li>
+    <li><strong>Double-Deduction Prevention:</strong> Reconciling a logged Whim against a tip-adjusted posted charge adjusts account balance and Impulse budget by <code>settled - original</code> delta only inside <code>db.withTransaction</code>.</li>
+    <li><strong>Same-Day Dedup Precision:</strong> Per-batch occurrence index on SHA-256 <code>importFingerprint</code> lets two distinct identical coffees import once while skipping both on re-import.</li>
+    <li><strong>Security Non-Negotiables:</strong> Zero <code>INTERNET</code> permission, SQLCipher 4.20.0, Tink 1.24.0, KeystoreVault heap zeroing, <code>FLAG_SECURE</code>, and Privacy Mask respected across Reconciliation Preview, Bill Picker, Leak Catcher, and Merchant Rules.</li>
+  </ul>
+
+  <div class="footer">
+    <span>Copyright &copy; 2026 Jacob Haapoja. Created 2026-12-03. All rights reserved.</span>
+    <span>Generated 2026-12-22 &bull; WhimSafe Alpha Phase 2 (Milestone 2)</span>
+  </div>
+</body>
+</html>

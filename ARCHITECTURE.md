@@ -1,9 +1,9 @@
 <!-- Copyright (c) 2026 Jacob Haapoja. Created 2026-12-03. All rights reserved. -->
 # WhimSafe Architecture & "Why" Decision Log
 
-**Active Branch:** `v2.0.0-alpha2-dev` (Milestone 1 Complete)  
+**Active Branch:** `v2.0.0-alpha2-dev` (Milestone 2 Complete)  
 **Owner:** Jacob Haapoja  
-**Stack:** Android (Min SDK 26, Target SDK 35, Compile SDK 37), AGP 9.1.1, Gradle 9.3.1, JDK 21 LTS, Kotlin (AGP Built-in + Compose Compiler 2.3.21), Jetpack Compose Material 3 (BOM `2026.08.00`), Room 2.8.5 + SQLCipher 4.20.0 AES-256, Google Tink 1.24.0 AEAD, AndroidX Biometric 1.1.0.
+**Stack:** Android (Min SDK 26, Target SDK 35, Compile SDK 37), AGP 9.1.1, Gradle 9.3.1, JDK 21 LTS, Kotlin (AGP Built-in + Compose Compiler 2.3.21), Jetpack Compose Material 3 (BOM `2026.08.00`), Room 2.8.5 + SQLCipher 4.20.0 AES-256 (`v5`), Google Tink 1.24.0 AEAD, AndroidX Biometric 1.1.0.
 
 ---
 
@@ -13,9 +13,9 @@
 | :--- | :--- | :--- |
 | **UI & Visual Tokens** | `com.whimsafe.app.ui` | Material 3 Compose screens (`Home`, `Accounts`, `Budgets`, `Debts`, `Local AI`, `Profile`) observing `StateFlow<WhimSafeUiState>`, protected by `FLAG_SECURE`, Biometric vault lock, and session-scoped `LocalPrivacyMasked`. All paint-over icons and brand tokens are isolated inside `WhimSafeVisualTokens.kt` and cataloged in `ART_ASSET_MANIFEST.md`. |
 | **Security** | `com.whimsafe.app.security` | Hardware-backed `KeystoreVault` (StrongBox/TEE AES-256-GCM, `setUnlockedDeviceRequired(true)`, heap zeroing), `EncryptedPrefsCipher` (Tink AEAD), `DataAnonymizer` (PII redaction & word-boundary pseudonymization), `BiometricLockManager` (fail-closed), and `LocalAuthService` (210k PBKDF2-HMAC-SHA256 + 5-attempt 60s lockout). |
-| **Domain (Pure Kotlin)** | `com.whimsafe.app.domain` | Zero-Android-dependency, JVM-testable engines: `WhimBalanceCalculator`, `DebtPayoffCalculator`, `StatementParser`, `DocumentImportParser`, `InitialSetupStateMachine`, plus Phase 2 M1 `PaydayCountdownCalculator`, `CycleResetEngine`, and `CoolOffPolicy`. |
+| **Domain (Pure Kotlin)** | `com.whimsafe.app.domain` | Zero-Android-dependency, JVM-testable engines: `WhimBalanceCalculator`, `DebtPayoffCalculator`, `StatementParser`, `DocumentImportParser`, `InitialSetupStateMachine`, M1 (`PaydayCountdownCalculator`, `CycleResetEngine`, `CoolOffPolicy`), and M2 (`MerchantDictionaryEngine`, `TransactionReconciler`, `BillAutoMatcher`, `LeakCatcherEngine`). |
 | **Local AI** | `com.whimsafe.app.ai` | 3-tier on-device inference cascade (`GeminiNanoProvider` -> `MediaPipeLlmProvider` -> `LocalFinancialAnalyzer`), mandatory pre-prompt anonymization, and Phase 2 M1 `AiStarterPrompts` (6 curated `<10ms` offline starter chips). |
-| **Data & Transactions** | `com.whimsafe.app.data` | SQLCipher 4.20.0 encrypted Room v4 database (`whimsafe_encrypted.db`, `PRAGMA secure_delete = ON`, explicit `MIGRATION_1_2`, `MIGRATION_2_3`, `MIGRATION_3_4`), Tink-encrypted `PreferencesStore` (`UserFinanceSettingsCodec` v1/v2 backward-compatible), atomic `FinanceRepository` + `UndoTicketManager`, and server-ready `AuthAndProfileApi` / `BankAggregatorConnector` stubs. |
+| **Data & Transactions** | `com.whimsafe.app.data` | SQLCipher 4.20.0 encrypted Room v5 database (`whimsafe_encrypted.db`, `PRAGMA secure_delete = ON`, explicit `MIGRATION_1_2`..`MIGRATION_4_5`), Tink-encrypted `PreferencesStore` (`UserFinanceSettingsCodec` v1/v2 backward-compatible), atomic `FinanceRepository` + `UndoTicketManager`, and server-ready `AuthAndProfileApi` / `BankAggregatorConnector` stubs. |
 
 ---
 
@@ -48,3 +48,6 @@ Pending items in the **24-Hour Cool-Off Wishlist** (`cool_off_items` with `statu
 | 2026-12-22 | **Session-Scoped Top-Bar Privacy Mask (`LocalPrivacyMasked`) (#4)** | Defaults to `false` on launch and resets on Vault Lock so users never forget it is permanently stuck on, while masking all currency via a fixed-width `"$•,•••.••"` placeholder that hides both sign and digit count from shoulder-surfers. Impulse price input stays visible so the user can see what they are typing. |
 | 2026-12-22 | **Balance Breakdown Waterfall Defaulted Collapsed (`waterfallExpanded = false`) (#7)** | User-confirmed preference: keeps the Hero Whim Balance, Quick-Amount Impulse Checker, Collapsed Waterfall Summary Badge, and Free Cash by Account above the fold on `360x800dp` mobile viewports while persisting expand/collapse state in Tink encrypted prefs. |
 | 2026-12-22 | **Paint-Over Asset Isolation (`WhimSafeVisualTokens.kt` + `ART_ASSET_MANIFEST.md`)** | Centralizes every icon, brand color (`#0B1D3A` / `#CBD5E1` / `#22D3EE`), and mask string so future human artists can drop in custom vector drawables without editing screen composables. |
+| 2026-12-22 | **Pull #19 On-Device Merchant Learning Dictionary into Milestone 2 (`MIGRATION_4_5`)** | Normalizing messy POS strings (`SQ *`, `TST*`, `PAYPAL *`, store `#1234`) in `<1ms` powers `#9` Reconciliation, `#10` Smart Bill Auto-Matching, and `#11` Leak Catcher habit grouping simultaneously without invoking an LLM. |
+| 2026-12-22 | **Delta-Only Settlement Adjustment in Whim Reconciliation (`TransactionReconciler`, #9)** | When a posted bank row matches a logged manual Whim (e.g., `$42.00` dinner settles at `$48.20` with tip), updating the account balance and Impulse budget by `settled - original` (`+$6.20`) prevents double-counting while capturing the exact tip/tax variance. Per-batch occurrence suffixes on SHA-256 `importFingerprint` allow two distinct same-day coffees to import once while skipping both on re-import. |
+| 2026-12-22 | **Leak Catcher (`#11`) as Segmented Sub-Tab Inside `BudgetsScreen` (`"Budgets"` \| `"Leaks"`)** | User-approved UX choice: keeps the bottom navigation bar ergonomic and uncrowded at 5 tabs on `360x800dp` mobile viewports while making spending leaks, habit traps, subscription creep, and `#19` learned merchant rules 1 tap away from budgets and bills. |

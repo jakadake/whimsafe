@@ -25,6 +25,13 @@ class Converters {
     @TypeConverter
     fun toCoolOffStatus(value: String): CoolOffStatus =
         runCatching { CoolOffStatus.valueOf(value) }.getOrDefault(CoolOffStatus.PENDING)
+
+    @TypeConverter fun fromTransactionSource(value: TransactionSource): String = value.name
+
+    /** Safe enum deserialization so corrupted or future transaction source values fail-safe to MANUAL_WHIM. */
+    @TypeConverter
+    fun toTransactionSource(value: String): TransactionSource =
+        runCatching { TransactionSource.valueOf(value) }.getOrDefault(TransactionSource.MANUAL_WHIM)
 }
 
 @Database(
@@ -37,9 +44,10 @@ class Converters {
         ImpulseDecisionEntity::class,
         UserProfileEntity::class,
         SavingsGoalEntity::class,
-        CoolOffItemEntity::class
+        CoolOffItemEntity::class,
+        MerchantRuleEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -53,6 +61,7 @@ abstract class WhimSafeDatabase : RoomDatabase() {
     abstract fun userProfileDao(): UserProfileDao
     abstract fun savingsGoalDao(): SavingsGoalDao
     abstract fun coolOffItemDao(): CoolOffItemDao
+    abstract fun merchantRuleDao(): MerchantRuleDao
 
     companion object {
         @Volatile private var INSTANCE: WhimSafeDatabase? = null
@@ -110,6 +119,41 @@ abstract class WhimSafeDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Explicit non-destructive Room migration v4 -> v5 (Phase 2 Milestone 2).
+         * - Extends `transactions` with reconciliation & deduplication columns (#9).
+         * - Extends `recurring_bills` with smart auto-matching columns (#10).
+         * - Creates `merchant_rules` with unique `normalizedPattern` index (#19).
+         */
+        val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `source` TEXT NOT NULL DEFAULT 'MANUAL_WHIM'")
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `isReconciled` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `originalWhimAmountCents` INTEGER")
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `importFingerprint` TEXT NOT NULL DEFAULT ''")
+
+                db.execSQL("ALTER TABLE `recurring_bills` ADD COLUMN `matchPattern` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `recurring_bills` ADD COLUMN `amountTolerancePercent` INTEGER NOT NULL DEFAULT 15")
+                db.execSQL("ALTER TABLE `recurring_bills` ADD COLUMN `exampleTransactionId` INTEGER")
+                db.execSQL("ALTER TABLE `recurring_bills` ADD COLUMN `lastAutoMatchedEpochMs` INTEGER")
+
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `merchant_rules` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`normalizedPattern` TEXT NOT NULL, " +
+                        "`displayLabel` TEXT NOT NULL, " +
+                        "`category` TEXT NOT NULL, " +
+                        "`isFrivolous` INTEGER NOT NULL, " +
+                        "`hitCount` INTEGER NOT NULL DEFAULT 0, " +
+                        "`updatedEpochMs` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_merchant_rules_normalizedPattern` " +
+                        "ON `merchant_rules` (`normalizedPattern`)"
+                )
+            }
+        }
+
         private fun buildEncryptedDatabase(appContext: Context): WhimSafeDatabase {
             appContext.deleteDatabase("whimsafe.db") // Remove any legacy unencrypted DB
             System.loadLibrary("sqlcipher")
@@ -123,7 +167,7 @@ abstract class WhimSafeDatabase : RoomDatabase() {
                     "whimsafe_encrypted.db"
                 )
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .addCallback(object : RoomDatabase.Callback() {
                         override fun onOpen(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                             super.onOpen(db)

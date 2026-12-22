@@ -3,10 +3,13 @@
 package com.whimsafe.app.ui.components
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
+import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CreditCard
@@ -20,6 +23,7 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -92,4 +96,10 @@ object WhimSafeIcons {
     val VerdictSafe: ImageVector = Icons.Default.CheckCircle
     val VerdictCaution: ImageVector = Icons.Default.Warning
     val VerdictWait: ImageVector = Icons.Default.Shield
+
+    // Phase 2 Milestone 2 semantic icons (#9-#11, #19)
+    val Reconcile: ImageVector = Icons.AutoMirrored.Filled.CompareArrows
+    val AutoMatch: ImageVector = Icons.Default.AutoFixHigh
+    val LeakCatcher: ImageVector = Icons.Default.WaterDrop
+    val MerchantRule: ImageVector = Icons.AutoMirrored.Filled.Rule
 }

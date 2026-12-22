@@ -126,9 +126,13 @@ object LocalFinancialAnalyzer {
         )
     }
 
-    fun analyzeStatementText(rawCsv: String, targetAccountId: Long): StatementAnalysisReport {
+    fun analyzeStatementText(
+        rawCsv: String,
+        targetAccountId: Long,
+        learnedRules: List<com.whimsafe.app.data.local.MerchantRuleEntity> = emptyList()
+    ): StatementAnalysisReport {
         val start = System.currentTimeMillis()
-        val parsed = StatementParser.parseCsv(rawCsv, targetAccountId)
+        val parsed = StatementParser.parseCsv(rawCsv, targetAccountId, learnedRules)
         val expenses = parsed.transactions.filter { it.type == TransactionType.EXPENSE }
 
         val byCategory = expenses.groupBy { it.category }

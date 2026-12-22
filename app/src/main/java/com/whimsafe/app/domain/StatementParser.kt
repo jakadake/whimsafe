@@ -2,8 +2,13 @@
 
 package com.whimsafe.app.domain
 
+import com.whimsafe.app.data.local.MerchantRuleEntity
 import com.whimsafe.app.data.local.TransactionEntity
+import com.whimsafe.app.data.local.TransactionSource
 import com.whimsafe.app.data.local.TransactionType
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
@@ -12,19 +17,36 @@ data class ParsedStatementResult(
     val skippedRows: Int,
     val totalInflowCents: Long,
     val totalOutflowCents: Long,
-    val frivolousSpendCents: Long
+    val frivolousSpendCents: Long,
+    /** IDs of learned [MerchantRuleEntity] entries that matched during this parse (for hitCount tracking). */
+    val matchedRuleIds: List<Long> = emptyList()
 )
 
 /**
  * Ultra-fast, 100% on-device bank statement parser supporting CSV/TSV exports from
  * Chase, Bank of America, Capital One, Ally, Amex, Wells Fargo, and pasted statement lines.
- * Handles UTF-8 BOM, RFC-4180 escaped quotes, trailing-minus mainframe numbers,
- * concatenated multi-month headers, and separate Debit/Credit columns.
+ *
+ * Phase 2 Milestone 2 upgrades:
+ * - Applies On-Device Merchant Learning Dictionary ([MerchantDictionaryEngine], #19) in `<1ms`
+ *   BEFORE default regex rules so user overrides always win.
+ * - Parses real CSV date columns (`YYYY-MM-DD`, `MM/DD/YYYY`, `M/D/YYYY`, `YYYY/MM/DD`) to UTC
+ *   noon epoch milliseconds for accurate ±3-day Whim reconciliation (#9), falling back safely
+ *   when no date column is present.
+ * - Stamps each parsed row with `source = TransactionSource.IMPORTED_STATEMENT` and a deterministic
+ *   `importFingerprint` (including a per-batch occurrence counter so two distinct identical coffees
+ *   in one CSV both import cleanly while re-importing the same CSV skips both as exact duplicates).
  */
 object StatementParser {
 
     const val MAX_CSV_CHARS = 2_000_000
     const val MAX_ROWS = 5_000
+
+    private val dateFormatters: List<DateTimeFormatter> = listOf(
+        DateTimeFormatter.ISO_LOCAL_DATE,
+        DateTimeFormatter.ofPattern("M/d/yyyy"),
+        DateTimeFormatter.ofPattern("M-d-yyyy"),
+        DateTimeFormatter.ofPattern("yyyy/M/d")
+    )
 
     private val categoryRules: List<Pair<Regex, Pair<String, Boolean>>> = listOf(
         Regex("starbucks|dunkin|coffee|cafe|boba|bakery", RegexOption.IGNORE_CASE) to ("Dining & Coffee" to true),
@@ -38,7 +60,11 @@ object StatementParser {
         Regex("payment thank you|autopay|nelnet|navient|loan", RegexOption.IGNORE_CASE) to ("Debt Payment" to false)
     )
 
-    fun parseCsv(rawText: String, targetAccountId: Long): ParsedStatementResult {
+    fun parseCsv(
+        rawText: String,
+        targetAccountId: Long,
+        learnedRules: List<MerchantRuleEntity> = emptyList()
+    ): ParsedStatementResult {
         val cleanedRaw = rawText.take(MAX_CSV_CHARS).removePrefix("\uFEFF")
         val lines = cleanedRaw.lines().map { it.trim() }.filter { it.isNotEmpty() }
         if (lines.isEmpty()) {
@@ -47,6 +73,8 @@ object StatementParser {
 
         val delimiter = if (lines.first().count { it == '\t' } > lines.first().count { it == ',' }) '\t' else ','
         val transactions = mutableListOf<TransactionEntity>()
+        val matchedRuleIds = mutableListOf<Long>()
+        val occurrenceCounts = mutableMapOf<String, Int>()
         var skipped = 0
         var inflow = 0L
         var outflow = 0L
@@ -79,7 +107,13 @@ object StatementParser {
 
             val merchant = extractMerchant(cols)
             val amountCents = (abs(amountDouble) * 100.0).roundToLong()
-            val (category, isFriv) = classifyMerchant(merchant, amountDouble)
+            val matchedRule = MerchantDictionaryEngine.matchLearnedRule(merchant, learnedRules)
+            val (category, isFriv) = if (matchedRule != null) {
+                if (matchedRule.id > 0L) matchedRuleIds.add(matchedRule.id)
+                matchedRule.category to matchedRule.isFrivolous
+            } else {
+                classifyMerchant(merchant, amountDouble)
+            }
 
             val txType = when {
                 amountDouble > 0 && (category == "Income" || creditColIdx >= 0 || cols.any { it.contains("credit", true) || it.contains("deposit", true) }) -> TransactionType.INCOME
@@ -94,6 +128,21 @@ object StatementParser {
                 if (isFriv) frivolous += amountCents
             }
 
+            val parsedEpochMs = extractDateEpochMs(cols) ?: (now - (i * 3_600_000L))
+            val normMerchant = MerchantDictionaryEngine.normalizeMerchant(merchant)
+            val batchKey = "$targetAccountId|${parsedEpochMs / 86_400_000L}|$normMerchant|$amountCents|${txType.name}"
+            val occIndex = occurrenceCounts[batchKey] ?: 0
+            occurrenceCounts[batchKey] = occIndex + 1
+
+            val fingerprint = TransactionReconciler.computeImportFingerprint(
+                accountId = targetAccountId,
+                epochMs = parsedEpochMs,
+                merchant = merchant,
+                amountCents = amountCents,
+                type = txType,
+                occurrenceIndex = occIndex
+            )
+
             transactions.add(
                 TransactionEntity(
                     accountId = targetAccountId,
@@ -102,7 +151,10 @@ object StatementParser {
                     amountCents = amountCents,
                     type = txType,
                     isFrivolous = isFriv && txType == TransactionType.EXPENSE,
-                    epochMs = now - (i * 3_600_000L)
+                    epochMs = parsedEpochMs,
+                    source = TransactionSource.IMPORTED_STATEMENT,
+                    isReconciled = false,
+                    importFingerprint = fingerprint
                 )
             )
         }
@@ -112,17 +164,43 @@ object StatementParser {
             skippedRows = skipped,
             totalInflowCents = inflow,
             totalOutflowCents = outflow,
-            frivolousSpendCents = frivolous
+            frivolousSpendCents = frivolous,
+            matchedRuleIds = matchedRuleIds
         )
     }
 
-    fun classifyMerchant(merchant: String, signedAmount: Double): Pair<String, Boolean> {
+    fun classifyMerchant(
+        merchant: String,
+        signedAmount: Double,
+        learnedRules: List<MerchantRuleEntity> = emptyList()
+    ): Pair<String, Boolean> {
+        MerchantDictionaryEngine.matchLearnedRule(merchant, learnedRules)?.let { rule ->
+            return rule.category to rule.isFrivolous
+        }
         for ((regex, result) in categoryRules) {
             if (regex.containsMatchIn(merchant)) {
                 return result
             }
         }
         return if (signedAmount > 0) ("Income" to false) else ("General Shopping" to true)
+    }
+
+    /**
+     * Parses a date token from CSV columns into UTC noon epoch milliseconds.
+     * Returns `null` if no recognized date column is present so callers can fall back safely.
+     */
+    fun extractDateEpochMs(cols: List<String>): Long? {
+        for (col in cols) {
+            val token = col.trim()
+            if (token.length !in 8..10) continue
+            for (formatter in dateFormatters) {
+                val parsed = runCatching { LocalDate.parse(token, formatter) }.getOrNull()
+                if (parsed != null && parsed.year in 2000..2100) {
+                    return parsed.atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
+                }
+            }
+        }
+        return null
     }
 
     private fun looksLikeHeader(line: String): Boolean {

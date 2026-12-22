@@ -41,6 +41,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.whimsafe.app.data.repository.UndoTicket
+import com.whimsafe.app.ui.components.ImportReconciliationDialog
 import com.whimsafe.app.ui.components.LocalPrivacyMasked
 import com.whimsafe.app.ui.components.WhimSafeIcons
 import com.whimsafe.app.ui.components.WhimSafeVisualTokens
@@ -225,10 +226,14 @@ fun WhimSafeAppShell(
                         state = state,
                         onToggleBillPaid = viewModel::toggleBillPaid,
                         onAddBill = viewModel::addBill,
+                        onSaveBillAutoMatch = viewModel::saveBillAutoMatch,
                         onAddSavingsGoal = viewModel::addSavingsGoal,
                         onToggleGoalPause = viewModel::toggleSavingsGoalPause,
                         onContributeGoal = viewModel::contributeToSavingsGoal,
                         onConfirmCycleReset = viewModel::confirmCycleReset,
+                        onRecategorizeMerchant = viewModel::recategorizeMerchant,
+                        onDeleteMerchantRule = viewModel::deleteMerchantRule,
+                        onClearAllMerchantRules = viewModel::clearAllMerchantRules,
                         onOpenAiBudgetGenerator = { navController.navigate(WhimTab.AI_COACH.route) }
                     )
                 }
@@ -263,6 +268,16 @@ fun WhimSafeAppShell(
                     )
                 }
             }
+        }
+
+        // Intermediate Preview Dialog for Statement Import Reconciliation & Bill Auto-Matching (#9 + #10)
+        state.pendingImportPreview?.let { preview ->
+            ImportReconciliationDialog(
+                reconciliationPlan = preview.reconciliationPlan,
+                billMatches = preview.billMatches,
+                onConfirm = viewModel::confirmPendingImport,
+                onDismiss = viewModel::dismissPendingImport
+            )
         }
     }
 }
