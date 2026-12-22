@@ -1,0 +1,77 @@
+[
+  {
+    "id": "negative_amortization_predatory_apr",
+    "description": "$10,000 at 36% APR ($300/mo interest) with only $150/mo min and $0 extra -> impossible payoff",
+    "debts": [
+      {
+        "name": "Payday Loan",
+        "balanceCents": 1000000,
+        "aprPercent": 36.0,
+        "minimumPaymentCents": 15000
+      }
+    ],
+    "extraMonthlyCents": 0,
+    "expected": {
+      "isPayoffPossible": false
+    }
+  },
+  {
+    "id": "negative_apr_corrupt_input",
+    "description": "Negative APR (-10%) must be clamped to 0% so debt doesn't shrink magically",
+    "debts": [
+      {
+        "name": "Corrupt Loan",
+        "balanceCents": 100000,
+        "aprPercent": -10.0,
+        "minimumPaymentCents": 10000
+      }
+    ],
+    "extraMonthlyCents": 0,
+    "expected": {
+      "isPayoffPossible": true,
+      "months": 10,
+      "totalInterestCents": 0
+    }
+  },
+  {
+    "id": "zero_apr_bnpl",
+    "description": "0% APR promotional plan pays off in exact principal/payment months with $0 interest",
+    "debts": [
+      {
+        "name": "0% BNPL",
+        "balanceCents": 60000,
+        "aprPercent": 0.0,
+        "minimumPaymentCents": 15000
+      }
+    ],
+    "extraMonthlyCents": 0,
+    "expected": {
+      "isPayoffPossible": true,
+      "months": 4,
+      "totalInterestCents": 0
+    }
+  },
+  {
+    "id": "lump_sum_extra_exceeds_debt",
+    "description": "Extra payment larger than total debt clears everything in 1 month",
+    "debts": [
+      {
+        "name": "Card A",
+        "balanceCents": 50000,
+        "aprPercent": 24.0,
+        "minimumPaymentCents": 2500
+      },
+      {
+        "name": "Card B",
+        "balanceCents": 80000,
+        "aprPercent": 18.0,
+        "minimumPaymentCents": 3500
+      }
+    ],
+    "extraMonthlyCents": 500000,
+    "expected": {
+      "isPayoffPossible": true,
+      "months": 1
+    }
+  }
+]

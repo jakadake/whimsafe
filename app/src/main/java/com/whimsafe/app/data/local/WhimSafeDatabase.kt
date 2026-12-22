@@ -1,0 +1,207 @@
+// Copyright (c) 2026 Jacob Haapoja. Created 2026-12-03. All rights reserved.
+
+package com.whimsafe.app.data.local
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverter
+import androidx.room.TypeConverters
+
+class Converters {
+    @TypeConverter fun fromAccountType(value: AccountType): String = value.name
+    @TypeConverter fun toAccountType(value: String): AccountType = AccountType.valueOf(value)
+
+    @TypeConverter fun fromBudgetGroup(value: BudgetGroup): String = value.name
+    @TypeConverter fun toBudgetGroup(value: String): BudgetGroup = BudgetGroup.valueOf(value)
+
+    @TypeConverter fun fromTransactionType(value: TransactionType): String = value.name
+    @TypeConverter fun toTransactionType(value: String): TransactionType = TransactionType.valueOf(value)
+}
+
+@Database(
+    entities = [
+        AccountEntity::class,
+        TransactionEntity::class,
+        BudgetCategoryEntity::class,
+        RecurringBillEntity::class,
+        DebtEntity::class,
+        ImpulseDecisionEntity::class,
+        UserProfileEntity::class,
+        SavingsGoalEntity::class
+    ],
+    version = 3,
+    exportSchema = false
+)
+@TypeConverters(Converters::class)
+abstract class WhimSafeDatabase : RoomDatabase() {
+    abstract fun accountDao(): AccountDao
+    abstract fun transactionDao(): TransactionDao
+    abstract fun budgetCategoryDao(): BudgetCategoryDao
+    abstract fun recurringBillDao(): RecurringBillDao
+    abstract fun debtDao(): DebtDao
+    abstract fun impulseDecisionDao(): ImpulseDecisionDao
+    abstract fun userProfileDao(): UserProfileDao
+    abstract fun savingsGoalDao(): SavingsGoalDao
+
+    companion object {
+        @Volatile private var INSTANCE: WhimSafeDatabase? = null
+
+        fun getInstance(context: Context): WhimSafeDatabase {
+            return INSTANCE ?: synchronized(this) {
+                INSTANCE ?: buildEncryptedDatabase(context.applicationContext).also { INSTANCE = it }
+            }
+        }
+
+        val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `user_profile` (" +
+                        "`id` INTEGER NOT NULL, `userId` TEXT NOT NULL, `fullName` TEXT NOT NULL, " +
+                        "`usernameOrEmail` TEXT NOT NULL, `dateOfBirthIso` TEXT NOT NULL, " +
+                        "`streetAddress` TEXT NOT NULL, `city` TEXT NOT NULL, `stateRegion` TEXT NOT NULL, " +
+                        "`postalCode` TEXT NOT NULL, `country` TEXT NOT NULL, `photoLocalPath` TEXT, " +
+                        "`setupCompleted` INTEGER NOT NULL, `updatedEpochMs` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+            }
+        }
+
+        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `savings_goals` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+                        "`targetAmountCents` INTEGER NOT NULL, `currentSavedCents` INTEGER NOT NULL, " +
+                        "`monthlyContributionCents` INTEGER NOT NULL, `contributedThisCycleCents` INTEGER NOT NULL DEFAULT 0, `isPaused` INTEGER NOT NULL, " +
+                        "`deductFromWhimBalance` INTEGER NOT NULL, `targetDateIso` TEXT)"
+                )
+            }
+        }
+
+        private fun buildEncryptedDatabase(appContext: Context): WhimSafeDatabase {
+            appContext.deleteDatabase("whimsafe.db") // Remove any legacy unencrypted DB
+            System.loadLibrary("sqlcipher")
+            val vault = com.whimsafe.app.security.KeystoreVault(appContext)
+            val passphrase = vault.getOrCreateDatabasePassphrase()
+            val factory = net.zetetic.database.sqlcipher.SupportOpenHelperFactory(passphrase)
+            return try {
+                Room.databaseBuilder(
+                    appContext,
+                    WhimSafeDatabase::class.java,
+                    "whimsafe_encrypted.db"
+                )
+                    .openHelperFactory(factory)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addCallback(object : RoomDatabase.Callback() {
+                        override fun onOpen(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                            super.onOpen(db)
+                            // Overwrite freed pages with zeroes so deleted records are unrecoverable
+                            db.execSQL("PRAGMA secure_delete = ON;")
+                        }
+                    })
+                    .build()
+            } finally {
+                // Zero plaintext key bytes in heap immediately after initializing helper factory
+                java.util.Arrays.fill(passphrase, 0.toByte())
+            }
+        }
+    }
+}
+
+object DemoDataSeeder {
+    suspend fun seedIfEmpty(db: WhimSafeDatabase) {
+        if (db.accountDao().getAllOnce().isNotEmpty()) return
+
+        val mainCheckingId = db.accountDao().insert(
+            AccountEntity(
+                name = "Everyday Checking",
+                institution = "Chase",
+                type = AccountType.CHECKING,
+                balanceCents = 248_500L, // $2,485.00
+                reservedCents = 20_000L, // $200 min buffer
+                includeInWhimBalance = true
+            )
+        )
+        val billsCheckingId = db.accountDao().insert(
+            AccountEntity(
+                name = "Bills & Rent Checking",
+                institution = "Ally Bank",
+                type = AccountType.CHECKING,
+                balanceCents = 175_000L, // $1,750.00
+                reservedCents = 0L,
+                includeInWhimBalance = true
+            )
+        )
+        db.accountDao().insert(
+            AccountEntity(
+                name = "Emergency HYSA",
+                institution = "Marcus",
+                type = AccountType.SAVINGS,
+                balanceCents = 640_000L, // $6,400.00
+                reservedCents = 640_000L, // Protected emergency fund
+                includeInWhimBalance = false
+            )
+        )
+        val cardId = db.accountDao().insert(
+            AccountEntity(
+                name = "Sapphire Rewards",
+                institution = "Chase",
+                type = AccountType.CREDIT_CARD,
+                balanceCents = 112_400L, // $1,124.00 balance
+                creditLimitCents = 800_000L,
+                includeInWhimBalance = false
+            )
+        )
+
+        db.recurringBillDao().insertAll(
+            listOf(
+                RecurringBillEntity(name = "Apartment Rent", amountCents = 145_000L, dueDayOfMonth = 1, accountId = billsCheckingId, isPaidThisCycle = false),
+                RecurringBillEntity(name = "Electric & Gas", amountCents = 11_800L, dueDayOfMonth = 14, accountId = billsCheckingId, isPaidThisCycle = false),
+                RecurringBillEntity(name = "Fiber Internet", amountCents = 6_500L, dueDayOfMonth = 18, accountId = mainCheckingId, isPaidThisCycle = false),
+                RecurringBillEntity(name = "Car Insurance", amountCents = 13_400L, dueDayOfMonth = 22, accountId = billsCheckingId, isPaidThisCycle = false),
+                RecurringBillEntity(name = "Streaming Bundle", amountCents = 2_499L, dueDayOfMonth = 25, accountId = cardId, isPaidThisCycle = true)
+            )
+        )
+
+        db.debtDao().insertAll(
+            listOf(
+                DebtEntity(name = "Sapphire Rewards", lender = "Chase", balanceCents = 112_400L, aprPercent = 24.99, minimumPaymentCents = 4_500L, dueDayOfMonth = 19),
+                DebtEntity(name = "Store Credit Card", lender = "Target RedCard", balanceCents = 48_500L, aprPercent = 28.99, minimumPaymentCents = 3_000L, dueDayOfMonth = 15),
+                DebtEntity(name = "Auto Loan", lender = "Capital One", balanceCents = 945_000L, aprPercent = 6.49, minimumPaymentCents = 31_500L, dueDayOfMonth = 12),
+                DebtEntity(name = "Federal Student Loan", lender = "Nelnet", balanceCents = 1_420_000L, aprPercent = 4.99, minimumPaymentCents = 16_500L, dueDayOfMonth = 27)
+            )
+        )
+
+        db.savingsGoalDao().insertAll(
+            listOf(
+                SavingsGoalEntity(name = "Emergency Fund Top-Up", targetAmountCents = 1_000_000L, currentSavedCents = 640_000L, monthlyContributionCents = 25_000L),
+                SavingsGoalEntity(name = "Japan Trip Fund", targetAmountCents = 350_000L, currentSavedCents = 110_000L, monthlyContributionCents = 15_000L)
+            )
+        )
+
+        db.budgetCategoryDao().insertAll(
+            listOf(
+                BudgetCategoryEntity(name = "Groceries", group = BudgetGroup.NEEDS, monthlyLimitCents = 45_000L, spentThisMonthCents = 21_400L),
+                BudgetCategoryEntity(name = "Gas & Transit", group = BudgetGroup.NEEDS, monthlyLimitCents = 16_000L, spentThisMonthCents = 7_800L),
+                BudgetCategoryEntity(name = "Dining & Coffee", group = BudgetGroup.WANTS, monthlyLimitCents = 22_000L, spentThisMonthCents = 14_650L),
+                BudgetCategoryEntity(name = "Impulse & Fun", group = BudgetGroup.WANTS, monthlyLimitCents = 25_000L, spentThisMonthCents = 8_900L),
+                BudgetCategoryEntity(name = "Emergency Savings", group = BudgetGroup.SAVINGS, monthlyLimitCents = 35_000L, spentThisMonthCents = 20_000L),
+                BudgetCategoryEntity(name = "Extra Debt Paydown", group = BudgetGroup.DEBT, monthlyLimitCents = 25_000L, spentThisMonthCents = 10_000L)
+            )
+        )
+
+        val now = System.currentTimeMillis()
+        val dayMs = 86_400_000L
+        db.transactionDao().insertAll(
+            listOf(
+                TransactionEntity(accountId = mainCheckingId, merchant = "Direct Deposit Payroll", category = "Income", amountCents = 245_000L, type = TransactionType.INCOME, epochMs = now - 5 * dayMs),
+                TransactionEntity(accountId = mainCheckingId, merchant = "Trader Joe's", category = "Groceries", amountCents = 8_420L, type = TransactionType.EXPENSE, epochMs = now - 4 * dayMs),
+                TransactionEntity(accountId = cardId, merchant = "Starbucks", category = "Dining & Coffee", amountCents = 745L, type = TransactionType.EXPENSE, isFrivolous = true, epochMs = now - 3 * dayMs),
+                TransactionEntity(accountId = cardId, merchant = "Amazon Marketplace", category = "Impulse & Fun", amountCents = 5_499L, type = TransactionType.EXPENSE, isFrivolous = true, note = "Desk LED strip", epochMs = now - 2 * dayMs),
+                TransactionEntity(accountId = mainCheckingId, merchant = "DoorDash", category = "Dining & Coffee", amountCents = 3_680L, type = TransactionType.EXPENSE, isFrivolous = true, epochMs = now - 1 * dayMs),
+                TransactionEntity(accountId = mainCheckingId, merchant = "Shell Gas Station", category = "Gas & Transit", amountCents = 4_850L, type = TransactionType.EXPENSE, epochMs = now - 1 * dayMs)
+            )
+        )
+    }
+}

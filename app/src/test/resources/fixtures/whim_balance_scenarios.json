@@ -1,0 +1,293 @@
+[
+  {
+    "id": "standard_healthy",
+    "description": "Healthy baseline with checking, bills checking, HYSA excluded, and credit card",
+    "accounts": [
+      {
+        "id": 1,
+        "name": "Everyday Checking",
+        "institution": "Chase",
+        "type": "CHECKING",
+        "balanceCents": 200000,
+        "reservedCents": 20000,
+        "creditLimitCents": 0,
+        "includeInWhimBalance": true
+      },
+      {
+        "id": 2,
+        "name": "Bills Checking",
+        "institution": "Ally",
+        "type": "CHECKING",
+        "balanceCents": 150000,
+        "reservedCents": 0,
+        "creditLimitCents": 0,
+        "includeInWhimBalance": true
+      },
+      {
+        "id": 3,
+        "name": "Emergency HYSA",
+        "institution": "Marcus",
+        "type": "SAVINGS",
+        "balanceCents": 600000,
+        "reservedCents": 600000,
+        "creditLimitCents": 0,
+        "includeInWhimBalance": false
+      }
+    ],
+    "bills": [
+      {
+        "id": 1,
+        "name": "Rent",
+        "amountCents": 140000,
+        "accountId": 2,
+        "isPaidThisCycle": false
+      }
+    ],
+    "debts": [
+      {
+        "id": 1,
+        "name": "Visa",
+        "balanceCents": 80000,
+        "aprPercent": 24.0,
+        "minimumPaymentCents": 5000,
+        "isPaidThisCycle": false
+      }
+    ],
+    "budgets": [
+      {
+        "id": 1,
+        "name": "Groceries",
+        "group": "NEEDS",
+        "monthlyLimitCents": 40000,
+        "spentThisMonthCents": 20000
+      }
+    ],
+    "settings": {
+      "daysUntilNextPayday": 10,
+      "safetyCushionCents": 15000
+    },
+    "impulseCents": 50000,
+    "expected": {
+      "safeToSpendCents": 150000,
+      "verdict": "SAFE_YES",
+      "recommendedAccount": "Everyday Checking"
+    }
+  },
+  {
+    "id": "overdrawn_checking_account",
+    "description": "One checking account is overdrawn (-$150) while another has +$500",
+    "accounts": [
+      {
+        "id": 1,
+        "name": "Overdrawn Checking",
+        "institution": "Wells",
+        "type": "CHECKING",
+        "balanceCents": -15000,
+        "reservedCents": 0,
+        "creditLimitCents": 0,
+        "includeInWhimBalance": true
+      },
+      {
+        "id": 2,
+        "name": "Backup Checking",
+        "institution": "Ally",
+        "type": "CHECKING",
+        "balanceCents": 50000,
+        "reservedCents": 5000,
+        "creditLimitCents": 0,
+        "includeInWhimBalance": true
+      }
+    ],
+    "bills": [],
+    "debts": [],
+    "budgets": [],
+    "settings": {
+      "daysUntilNextPayday": 5,
+      "safetyCushionCents": 5000
+    },
+    "impulseCents": 20000,
+    "expected": {
+      "safeToSpendCents": 25000,
+      "verdict": "CAUTION_TIGHT",
+      "recommendedAccount": "Backup Checking"
+    }
+  },
+  {
+    "id": "negative_corrupt_inputs",
+    "description": "Unintended negative reserve, negative bill, and negative safety cushion must never inflate safe-to-spend",
+    "accounts": [
+      {
+        "id": 1,
+        "name": "Checking",
+        "institution": "Chase",
+        "type": "CHECKING",
+        "balanceCents": 100000,
+        "reservedCents": -25000,
+        "creditLimitCents": 0,
+        "includeInWhimBalance": true
+      }
+    ],
+    "bills": [
+      {
+        "id": 1,
+        "name": "Corrupt Bill",
+        "amountCents": -10000,
+        "accountId": 1,
+        "isPaidThisCycle": false
+      }
+    ],
+    "debts": [],
+    "budgets": [],
+    "settings": {
+      "daysUntilNextPayday": 5,
+      "safetyCushionCents": -15000
+    },
+    "impulseCents": 20000,
+    "expected": {
+      "safeToSpendCents": 100000,
+      "verdict": "SAFE_YES",
+      "recommendedAccount": "Checking"
+    }
+  },
+  {
+    "id": "negative_impulse_price",
+    "description": "Unintended negative impulse price must not add to remaining whim balance",
+    "accounts": [
+      {
+        "id": 1,
+        "name": "Checking",
+        "institution": "Chase",
+        "type": "CHECKING",
+        "balanceCents": 100000,
+        "reservedCents": 0,
+        "creditLimitCents": 0,
+        "includeInWhimBalance": true
+      }
+    ],
+    "bills": [],
+    "debts": [
+      {
+        "id": 1,
+        "name": "Card",
+        "balanceCents": 50000,
+        "aprPercent": 24.0,
+        "minimumPaymentCents": 0,
+        "isPaidThisCycle": true
+      }
+    ],
+    "budgets": [],
+    "settings": {
+      "daysUntilNextPayday": 10,
+      "safetyCushionCents": 0
+    },
+    "impulseCents": -5000,
+    "expected": {
+      "safeToSpendCents": 100000,
+      "remainingWhimAfterCents": 100000,
+      "annualInterestSavedCents": 0
+    }
+  },
+  {
+    "id": "orphaned_bill_account_id",
+    "description": "Bill references deleted accountId=999; still deducted from aggregate safe-to-spend",
+    "accounts": [
+      {
+        "id": 1,
+        "name": "Checking",
+        "institution": "Chase",
+        "type": "CHECKING",
+        "balanceCents": 100000,
+        "reservedCents": 0,
+        "creditLimitCents": 0,
+        "includeInWhimBalance": true
+      }
+    ],
+    "bills": [
+      {
+        "id": 1,
+        "name": "Orphaned Electric",
+        "amountCents": 40000,
+        "accountId": 999,
+        "isPaidThisCycle": false
+      }
+    ],
+    "debts": [],
+    "budgets": [],
+    "settings": {
+      "daysUntilNextPayday": 10,
+      "safetyCushionCents": 10000
+    },
+    "impulseCents": 60000,
+    "expected": {
+      "safeToSpendCents": 50000,
+      "verdict": "WAIT_NO"
+    }
+  },
+  {
+    "id": "split_across_two_checking_accounts",
+    "description": "Aggregate whim balance ($500) covers $400 item, but neither checking account alone has $400 free",
+    "accounts": [
+      {
+        "id": 1,
+        "name": "Checking A",
+        "institution": "Chase",
+        "type": "CHECKING",
+        "balanceCents": 25000,
+        "reservedCents": 0,
+        "creditLimitCents": 0,
+        "includeInWhimBalance": true
+      },
+      {
+        "id": 2,
+        "name": "Checking B",
+        "institution": "Ally",
+        "type": "CHECKING",
+        "balanceCents": 25000,
+        "reservedCents": 0,
+        "creditLimitCents": 0,
+        "includeInWhimBalance": true
+      }
+    ],
+    "bills": [],
+    "debts": [],
+    "budgets": [],
+    "settings": {
+      "daysUntilNextPayday": 10,
+      "safetyCushionCents": 0
+    },
+    "impulseCents": 40000,
+    "expected": {
+      "safeToSpendCents": 50000,
+      "verdict": "CAUTION_TIGHT",
+      "headlineContains": "Split"
+    }
+  },
+  {
+    "id": "credit_cards_only_no_cash",
+    "description": "User only added credit cards (no checking/cash); safe-to-spend must be $0",
+    "accounts": [
+      {
+        "id": 1,
+        "name": "Visa",
+        "institution": "Chase",
+        "type": "CREDIT_CARD",
+        "balanceCents": 950000,
+        "reservedCents": 0,
+        "creditLimitCents": 800000,
+        "includeInWhimBalance": true
+      }
+    ],
+    "bills": [],
+    "debts": [],
+    "budgets": [],
+    "settings": {
+      "daysUntilNextPayday": 0,
+      "safetyCushionCents": 0
+    },
+    "impulseCents": 2500,
+    "expected": {
+      "safeToSpendCents": 0,
+      "verdict": "WAIT_NO"
+    }
+  }
+]

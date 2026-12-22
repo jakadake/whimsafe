@@ -1,0 +1,22 @@
+[
+  {
+    "id": "zero_income_unemployed",
+    "description": "$0 monthly income must NOT invent $1,000 phantom income",
+    "monthlyIncomeCents": 0,
+    "expectedMaxBudgetSumCents": 0
+  },
+  {
+    "id": "qa_ordinal_and_commas",
+    "description": "Q&A with ordinal number ('2nd') and comma-formatted price ('$1,250.50') must parse $1,250.50 not $2",
+    "question": "Can I afford a 2nd pair of boots for $1,250.50?",
+    "safeToSpendCents": 50000,
+    "expectedVerdictText": "Skip"
+  },
+  {
+    "id": "qa_quantity_before_price",
+    "description": "Q&A with quantity ('3 shirts') before '$45' must parse $45 not $3",
+    "question": "Can I buy 3 shirts for $45?",
+    "safeToSpendCents": 3000,
+    "expectedVerdictText": "Skip"
+  }
+]

@@ -1,0 +1,245 @@
+// Copyright (c) 2026 Jacob Haapoja. Created 2026-12-03. All rights reserved.
+
+package com.whimsafe.app
+
+import android.content.Intent
+import android.os.Bundle
+import android.provider.Settings
+import android.view.WindowManager
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.whimsafe.app.ai.LocalFinancialAnalyzer
+import com.whimsafe.app.data.local.AccountEntity
+import com.whimsafe.app.data.local.AccountType
+import com.whimsafe.app.data.local.RecurringBillEntity
+import com.whimsafe.app.data.local.UserProfileEntity
+import com.whimsafe.app.data.remote.AuthResult
+import com.whimsafe.app.security.BiometricLockManager
+import com.whimsafe.app.ui.navigation.WhimSafeAppShell
+import com.whimsafe.app.ui.screens.InitialSetupDialog
+import com.whimsafe.app.ui.theme.WhimSafeTheme
+import com.whimsafe.app.ui.viewmodel.WhimSafeViewModel
+import kotlinx.coroutines.launch
+
+class MainActivity : FragmentActivity() {
+
+    private var isVaultUnlocked by mutableStateOf(false)
+    private var requiresDeviceLockSetup by mutableStateOf(false)
+    private var lockErrorMessage by mutableStateOf<String?>(null)
+    private var lastBackgroundedEpochMs: Long = 0L
+
+    companion object {
+        private const val AUTO_LOCK_TIMEOUT_MS = 60_000L
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        enableEdgeToEdge()
+
+        val app = application as WhimSafeApplication
+        setContent {
+            WhimSafeTheme {
+                val scope = rememberCoroutineScope()
+                var needsInitialSetup by remember { mutableStateOf<Boolean?>(null) }
+                var loginUser by remember { mutableStateOf("") }
+                var loginPass by remember { mutableStateOf("") }
+
+                LaunchedEffect(Unit) {
+                    needsInitialSetup = !app.authProvider.hasRegisteredAccount()
+                }
+
+                when {
+                    needsInitialSetup == true -> {
+                        InitialSetupDialog(
+                            onCompleteSetup = { setup ->
+                                scope.launch {
+                                    val reg = app.authProvider.register(
+                                        setup.profile.usernameOrEmail,
+                                        setup.profile.password.toCharArray()
+                                    )
+                                    if (reg is AuthResult.Success) {
+                                        app.repository.saveUserProfile(
+                                            UserProfileEntity(
+                                                userId = reg.session.userId,
+                                                fullName = setup.profile.fullName.trim(),
+                                                usernameOrEmail = reg.session.username,
+                                                dateOfBirthIso = setup.profile.dateOfBirthIso.trim(),
+                                                streetAddress = setup.profile.streetAddress.trim(),
+                                                city = setup.profile.city.trim(),
+                                                stateRegion = setup.profile.stateRegion.trim(),
+                                                postalCode = setup.profile.postalCode.trim(),
+                                                country = setup.profile.country.trim(),
+                                                photoLocalPath = setup.profile.photoLocalPath,
+                                                setupCompleted = true
+                                            )
+                                        )
+                                        app.repository.addOrUpdateAccount(
+                                                AccountEntity(
+                                                    name = setup.startingCheckingName,
+                                                    institution = setup.startingCheckingBank,
+                                                    type = AccountType.CHECKING,
+                                                    balanceCents = setup.startingCheckingBalanceCents
+                                                )
+                                            )
+                                        setup.importedBills.forEach { b ->
+                                            app.repository.addBill(RecurringBillEntity(name = b.name, amountCents = b.amountCents, dueDayOfMonth = b.dueDay, accountId = 1L))
+                                        }
+                                        if (setup.importedTransactions.isNotEmpty()) {
+                                            app.repository.importTransactions(setup.importedTransactions)
+                                        }
+                                        app.repository.updateSettings {
+                                            it.copy(
+                                                monthlyNetIncomeCents = setup.monthlyNetIncomeCents,
+                                                daysUntilNextPayday = setup.daysUntilNextPayday,
+                                                safetyCushionCents = setup.safetyCushionCents
+                                            )
+                                        }
+                                        val plan = LocalFinancialAnalyzer.generateBudget(
+                                            setup.monthlyNetIncomeCents,
+                                            setup.importedBills.map { RecurringBillEntity(name = it.name, amountCents = it.amountCents, dueDayOfMonth = it.dueDay, accountId = 1L) },
+                                            emptyList(),
+                                            setup.budgetStrategy
+                                        )
+                                        app.repository.replaceBudgets(plan.categories)
+                                        needsInitialSetup = false
+                                        isVaultUnlocked = true
+                                    } else if (reg is AuthResult.Error) {
+                                        lockErrorMessage = reg.message
+                                    }
+                                }
+                            }
+                        )
+                    }
+
+                    isVaultUnlocked -> {
+                        val vm: WhimSafeViewModel = viewModel(
+                            factory = WhimSafeViewModel.Factory(app.repository, app.localAiEngine)
+                        )
+                        WhimSafeAppShell(viewModel = vm, onLockVault = { isVaultUnlocked = false })
+                    }
+
+                    else -> {
+                        Surface(modifier = Modifier.fillMaxSize()) {
+                            Column(
+                                modifier = Modifier.fillMaxSize().padding(24.dp),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(Icons.Default.Lock, contentDescription = "Vault Locked", tint = MaterialTheme.colorScheme.primary)
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text("WhimSafe Login Challenge", style = MaterialTheme.typography.headlineSmall)
+                                Spacer(modifier = Modifier.height(12.dp))
+                                OutlinedTextField(
+                                    value = loginUser,
+                                    onValueChange = { loginUser = it },
+                                    label = { Text("Username or Email") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                OutlinedTextField(
+                                    value = loginPass,
+                                    onValueChange = { loginPass = it },
+                                    label = { Text("Password") },
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                lockErrorMessage?.let { msg ->
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(msg, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+                                }
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            when (val res = app.authProvider.login(loginUser, loginPass.toCharArray())) {
+                                                is AuthResult.Success -> {
+                                                    loginPass = ""
+                                                    lockErrorMessage = null
+                                                    isVaultUnlocked = true
+                                                }
+                                                is AuthResult.InvalidCredentials -> lockErrorMessage = "Invalid credentials (${res.remainingAttempts} attempts left)."
+                                                is AuthResult.LockedOut -> lockErrorMessage = "Too many failed attempts. Try again in ${res.retryAfterSeconds}s."
+                                                is AuthResult.Error -> lockErrorMessage = res.message
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Sign In") }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                if (requiresDeviceLockSetup) {
+                                    OutlinedButton(
+                                        onClick = { startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text("Enable Device Lock for Biometrics") }
+                                } else {
+                                    OutlinedButton(onClick = { promptBiometricUnlock() }, modifier = Modifier.fillMaxWidth()) {
+                                        Text("Unlock with Biometrics")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        lastBackgroundedEpochMs = System.currentTimeMillis()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (isVaultUnlocked && lastBackgroundedEpochMs > 0L) {
+            if (System.currentTimeMillis() - lastBackgroundedEpochMs >= AUTO_LOCK_TIMEOUT_MS) {
+                isVaultUnlocked = false
+            }
+        }
+    }
+
+    private fun promptBiometricUnlock() {
+        lockErrorMessage = null
+        requiresDeviceLockSetup = false
+        BiometricLockManager.authenticate(
+            activity = this,
+            onSuccess = { isVaultUnlocked = true },
+            onNoDeviceLockEnrolled = {
+                requiresDeviceLockSetup = true
+                lockErrorMessage = "Enable a device PIN or biometric in Android Settings to use biometric unlock."
+            },
+            onFailure = { msg -> lockErrorMessage = msg }
+        )
+    }
+}

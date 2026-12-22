@@ -1,0 +1,23 @@
+# Copyright (c) 2026 Jacob Haapoja. Created 2026-12-03. All rights reserved.
+# Gradle & Android Studio
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+captures/
+.cxx/
+*.apk
+*.aab
+*.ap_
+
+# Local on-device AI model weights (never commit large binary weights)
+*.task
+*.bin
+*.tflite
+*.gguf
+
+# OS files
+.DS_Store
+Thumbs.db
