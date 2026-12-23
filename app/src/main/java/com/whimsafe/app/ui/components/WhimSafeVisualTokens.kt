@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
@@ -122,4 +123,7 @@ object WhimSafeIcons {
     val VaultRestore: ImageVector = Icons.Default.Restore
     val SandboxPersona: ImageVector = Icons.Default.Science
     val VaultChecksum: ImageVector = Icons.Default.VerifiedUser
+
+    // Second Opinion AI Risk Profile switcher icon
+    val SecondOpinion: ImageVector = Icons.Default.Balance
 }

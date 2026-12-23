@@ -43,6 +43,7 @@
 | `VaultRestore` | `Icons.Default.Restore` | `22x22dp` Vector XML | Offline Restore Button (`#CBD5E1`) | Clean counter-clockwise vault restore ring signaling verified atomic recovery. |
 | `SandboxPersona` | `Icons.Default.Science` | `22x22dp` Vector XML | Sandbox Personas Card (`#D97706` amber) | Minimal lab-flask emblem indicating an isolated in-memory alpha stress-test sandbox. |
 | `VaultChecksum` | `Icons.Default.VerifiedUser` | `22x22dp` Vector XML | Zero-Data Checksum Card (`#10B981`) | Geometric verification shield with subtle hash-grid notch representing zero-PII integrity proof. |
+| `SecondOpinion` | `Icons.Default.Balance` | `22x22dp` Vector XML | Local AI Risk Lens / Second Opinion (`#22D3EE`) | Balanced geometric scales icon representing switching between Risk-Averse, Medium Risk, and High Risk lenses. |
 
 ---
 

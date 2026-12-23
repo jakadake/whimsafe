@@ -31,7 +31,10 @@ data class AiChatResponse(
     // Phase 2 Milestone 3 additions (#14 & #17, backward-compatible defaults):
     val routingTier: AiExecutionTier = AiExecutionTier.FAST_ENGINE,
     val routingReason: String = "",
-    val guardrailActive: Boolean = false
+    val guardrailActive: Boolean = false,
+    // Second Opinion risk-profile comparison additions (backward-compatible defaults):
+    val question: String = "",
+    val riskProfile: AiRiskProfile = AiRiskProfile.MEDIUM_RISK
 )
 
 /**
@@ -156,10 +159,17 @@ class LocalAiEngine(context: Context) {
         settings: UserFinanceSettings,
         breakdown: BalanceBreakdown,
         debts: List<DebtEntity>,
-        transactions: List<TransactionEntity>
+        transactions: List<TransactionEntity>,
+        riskProfile: AiRiskProfile = settings.aiRiskProfile
     ): AiChatResponse = withContext(Dispatchers.Default) {
         val start = System.currentTimeMillis()
-        val deterministicAnswer = LocalFinancialAnalyzer.answerQuickQuestion(question, breakdown, debts, transactions)
+        val deterministicAnswer = LocalFinancialAnalyzer.answerQuickQuestion(
+            question = question,
+            breakdown = breakdown,
+            debts = debts,
+            transactions = transactions,
+            riskProfile = riskProfile
+        )
 
         val sensitiveNames = buildList {
             breakdown.accountCushions.forEach { add(it.account.name); add(it.account.institution) }
@@ -168,6 +178,7 @@ class LocalAiEngine(context: Context) {
 
         val prompt = """
             You are WhimSafe, a fast local personal finance assistant. Answer the user's question in 2-3 concise sentences using ONLY these exact verified figures:
+            ${riskProfile.promptGuidance()}
             Safe-to-spend whim balance: $${breakdown.safeToSpendWhimCents / 100.0}
             Daily whim allowance: $${breakdown.dailyWhimAllowanceCents / 100.0} (${breakdown.daysUntilPayday} days to payday)
             Total liquid cash: $${breakdown.totalLiquidCashCents / 100.0}
@@ -191,7 +202,9 @@ class LocalAiEngine(context: Context) {
             latencyMs = (System.currentTimeMillis() - start).coerceAtLeast(1L),
             routingTier = execution.tier,
             routingReason = execution.routingReason,
-            guardrailActive = execution.guardrailActive
+            guardrailActive = execution.guardrailActive,
+            question = question.trim(),
+            riskProfile = riskProfile
         )
     }
 

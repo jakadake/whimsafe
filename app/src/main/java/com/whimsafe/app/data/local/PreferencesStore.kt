@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.whimsafe.app.ai.AiRiskProfile
 import com.whimsafe.app.domain.PaydayCountdownCalculator
 import com.whimsafe.app.security.EncryptedPrefsCipher
 import kotlinx.coroutines.flow.Flow
@@ -46,7 +47,8 @@ data class UserFinanceSettings(
     val paydayScheduleType: PaydayScheduleType = PaydayScheduleType.MANUAL,
     val paydayAnchorDateIso: String = "",        // YYYY-MM-DD when paydayScheduleType != MANUAL
     val adjustPaydayForWeekends: Boolean = true, // Sat/Sun payday rolls back to Friday
-    val waterfallExpanded: Boolean = false       // #7: Collapsed by default to keep Free Cash above fold
+    val waterfallExpanded: Boolean = false,      // #7: Collapsed by default to keep Free Cash above fold
+    val aiRiskProfile: AiRiskProfile = AiRiskProfile.MEDIUM_RISK // Default Local AI recommendation lens
 )
 
 /**
@@ -60,6 +62,7 @@ data class UserFinanceSettings(
  * Format (pipe-delimited plaintext encrypted by Tink AEAD):
  *   v1 (Alpha Kit 1): income|days|cushion|modelPath|aiMode
  *   v2 (Alpha 2 M1):  income|days|cushion|modelPath|aiMode|scheduleType|anchorIso|adjustWeekends|waterfallExpanded
+ *   v3 (Second Op):   ...|waterfallExpanded|aiRiskProfile
  */
 object UserFinanceSettingsCodec {
     /** Removes delimiter and control characters so user input can never forge extra fields. */
@@ -82,7 +85,8 @@ object UserFinanceSettingsCodec {
             s.paydayScheduleType.name,
             cleanAnchor,
             s.adjustPaydayForWeekends.toString(),
-            s.waterfallExpanded.toString()
+            s.waterfallExpanded.toString(),
+            s.aiRiskProfile.name
         ).joinToString("|")
     }
 
@@ -111,6 +115,8 @@ object UserFinanceSettingsCodec {
             ?.toBooleanStrictOrNull()
             ?: false
 
+        val riskProfile = AiRiskProfile.fromRaw(parts.getOrNull(9))
+
         return UserFinanceSettings(
             monthlyNetIncomeCents = parts[0].trim().toLongOrNull()?.coerceAtLeast(0L) ?: 490_000L,
             daysUntilNextPayday = parts[1].trim().toIntOrNull()?.coerceIn(1, 31) ?: 9,
@@ -120,7 +126,8 @@ object UserFinanceSettingsCodec {
             paydayScheduleType = scheduleType,
             paydayAnchorDateIso = anchorIso,
             adjustPaydayForWeekends = adjustWeekends,
-            waterfallExpanded = waterfallExpanded
+            waterfallExpanded = waterfallExpanded,
+            aiRiskProfile = riskProfile
         )
     }
 }

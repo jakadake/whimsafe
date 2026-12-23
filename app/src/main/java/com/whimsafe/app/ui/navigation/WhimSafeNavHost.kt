@@ -270,7 +270,9 @@ fun WhimSafeAppShell(
                         onGenerateBudget = viewModel::generateAiBudget,
                         onApplyBudget = viewModel::applyGeneratedBudget,
                         onAnalyzeStatement = viewModel::analyzeBankStatement,
-                        onAskQuestion = viewModel::askLocalAi
+                        onAskQuestion = viewModel::askLocalAi,
+                        onRequestSecondOpinion = viewModel::requestSecondOpinion,
+                        onSelectRiskProfile = viewModel::setDefaultAiRiskProfile
                     )
                 }
                 composable(ROUTE_PROFILE) {

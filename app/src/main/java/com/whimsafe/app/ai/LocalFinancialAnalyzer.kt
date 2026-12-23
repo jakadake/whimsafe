@@ -44,8 +44,8 @@ data class StatementAnalysisReport(
  */
 object LocalFinancialAnalyzer {
 
-    private val currencyAmountRegex = Regex("\\$\\s*(\\d{1,3}(?:,\\d{3})*(?:\\.\\d{1,2})?|\\d+(?:\\.\\d{1,2})?)")
-    private val standaloneAmountRegex = Regex("(?<![a-zA-Z0-9])(\\d{1,3}(?:,\\d{3})*(?:\\.\\d{1,2})?|\\d+(?:\\.\\d{1,2})?)(?![a-zA-Z])")
+    private val currencyAmountRegex = Regex("\\$\\s*(\\d{1,3}(?:,\\d{3})+(?:\\.\\d{1,2})?|\\d+(?:\\.\\d{1,2})?)")
+    private val standaloneAmountRegex = Regex("(?<![a-zA-Z0-9])(\\d{1,3}(?:,\\d{3})+(?:\\.\\d{1,2})?|\\d+(?:\\.\\d{1,2})?)(?![a-zA-Z0-9])")
 
     fun generateBudget(
         monthlyIncomeCents: Long,
@@ -195,7 +195,8 @@ object LocalFinancialAnalyzer {
         question: String,
         breakdown: BalanceBreakdown,
         debts: List<DebtEntity>,
-        transactions: List<TransactionEntity>
+        transactions: List<TransactionEntity>,
+        riskProfile: AiRiskProfile = AiRiskProfile.MEDIUM_RISK
     ): String {
         val q = question.lowercase()
         val priceCents = extractPriceCentsFromQuery(question)
@@ -206,48 +207,161 @@ object LocalFinancialAnalyzer {
             debts.isEmpty() &&
             transactions.isEmpty()
         if (isEmptyVault && priceCents == null) {
-            return "Your local vault is currently empty. Add a checking account on the Accounts tab or import a CSV statement to unlock live Whim Balance, leak detection, and debt insights."
+            return "[${riskProfile.label}] Your local vault is currently empty. Add a checking account on the Accounts tab or import a CSV statement to unlock live Whim Balance, leak detection, and debt insights."
         }
         return when {
             (q.contains("afford") || q.contains("buy") || q.contains("spend")) && priceCents != null -> {
-                val eval = com.whimsafe.app.domain.WhimBalanceCalculator.evaluateImpulseBuy(priceCents, breakdown, debts)
-                "${eval.headline}. ${eval.detail} Remaining whim balance after purchase: ${fmt(eval.remainingWhimAfterCents)}."
+                answerAffordabilityForRiskProfile(priceCents, breakdown, debts, riskProfile)
             }
             q.contains("debt") || q.contains("payoff") || q.contains("apr") -> {
-                val top = debts.filter { it.balanceCents > 0L }.maxByOrNull { it.aprPercent }
-                val comp = DebtPayoffCalculator.compareStrategies(debts, 20_000L)
-                if (top == null) {
-                    "You have no active debts tracked right now."
-                } else if (!comp.avalanche.isPayoffPossible) {
-                    "Warning: Your current payments do not cover monthly interest on ${top.name} (${top.aprPercent}% APR). Increase monthly debt payments to reduce principal."
-                } else {
-                    "Your highest-APR debt is ${top.name} at ${top.aprPercent}% (${fmt(top.balanceCents)}). " +
-                        "With +$200/mo extra, Avalanche clears all debt in ${comp.avalanche.monthsToDebtFree} months " +
-                        "and saves ${fmt(comp.interestSavedByAvalancheCents)} in interest vs. Snowball."
-                }
+                answerDebtForRiskProfile(debts, riskProfile)
             }
             q.contains("leak") || q.contains("frivolous") || q.contains("impulse") -> {
-                val friv = transactions.filter { it.isFrivolous }
-                val total = friv.sumOf { it.amountCents }
-                val topMerchant = friv.groupBy { it.merchant }
-                    .maxByOrNull { (_, list) -> list.sumOf { it.amountCents } }?.key ?: "None yet"
-                "Tracked frivolous spend: ${fmt(total)} across ${friv.size} purchases. Top impulse merchant: $topMerchant. " +
-                    "Your current daily whim allowance is ${fmt(breakdown.dailyWhimAllowanceCents)}/day."
+                answerLeaksForRiskProfile(breakdown, transactions, riskProfile)
             }
             q.contains("bill") || q.contains("cushion") || q.contains("reserve") -> {
                 val protectedTotal = breakdown.accountReservesCents + breakdown.unpaidBillsCents + breakdown.safetyCushionCents
+                val lensNote = when (riskProfile) {
+                    AiRiskProfile.RISK_AVERSE -> "Risk-Averse advice: consider raising your safety cushion by 25% before discretionary purchases."
+                    AiRiskProfile.MEDIUM_RISK -> "Medium Risk advice: your protected floor is healthy; keep discretionary spend within ${fmt(breakdown.dailyWhimAllowanceCents)}/day."
+                    AiRiskProfile.HIGH_RISK -> "High Risk advice: bills and account reserves stay strictly locked, while surplus cash above your cushion can be deployed freely."
+                }
                 "Protected cash breakdown: ${fmt(breakdown.unpaidBillsCents)} for upcoming unpaid bills, " +
                     "${fmt(breakdown.accountReservesCents)} in account minimum reserves, and ${fmt(breakdown.safetyCushionCents)} personal safety cushion " +
-                    "(total ${fmt(protectedTotal)} shielded from impulse spending)."
+                    "(total ${fmt(protectedTotal)} shielded from impulse spending). $lensNote"
             }
             q.contains("saving") || q.contains("goal") -> {
+                val lensNote = when (riskProfile) {
+                    AiRiskProfile.RISK_AVERSE -> "Risk-Averse view: prioritize topping up emergency savings before increasing wants."
+                    AiRiskProfile.MEDIUM_RISK -> "Medium Risk view: stay on your current automated monthly goal cadence."
+                    AiRiskProfile.HIGH_RISK -> "High Risk view: once your core cushion is funded, extra whim surplus can target higher-growth goals."
+                }
                 "Active savings goals reserve ${fmt(breakdown.savingsGoalDeductionsCents)}/mo from your Safe-to-Spend Whim Balance, " +
-                    "leaving ${fmt(breakdown.safeToSpendWhimCents)} (${fmt(breakdown.dailyWhimAllowanceCents)}/day for ${breakdown.daysUntilPayday} days)."
+                    "leaving ${fmt(breakdown.safeToSpendWhimCents)} (${fmt(breakdown.dailyWhimAllowanceCents)}/day for ${breakdown.daysUntilPayday} days). $lensNote"
             }
             else -> {
+                val lensTail = when (riskProfile) {
+                    AiRiskProfile.RISK_AVERSE -> "Risk-Averse cap: keep any single impulse under ${fmt((breakdown.safeToSpendWhimCents * riskProfile.maxWhimSpendRatio).roundToLong())} (35% of whim balance)."
+                    AiRiskProfile.MEDIUM_RISK -> "Medium Risk posture: balanced daily pace of ${fmt(breakdown.dailyWhimAllowanceCents)}/day."
+                    AiRiskProfile.HIGH_RISK -> "High Risk posture: up to ${fmt((breakdown.safeToSpendWhimCents * riskProfile.maxWhimSpendRatio).roundToLong())} flexible spend while keeping bills & reserves 100% protected."
+                }
                 "Safe-to-spend whim balance is ${fmt(breakdown.safeToSpendWhimCents)} (${fmt(breakdown.dailyWhimAllowanceCents)}/day for ${breakdown.daysUntilPayday} days). " +
-                    "Liquid cash: ${fmt(breakdown.totalLiquidCashCents)}, unpaid bills: ${fmt(breakdown.unpaidBillsCents)}, total debt: ${fmt(breakdown.totalDebtCents)}."
+                    "Liquid cash: ${fmt(breakdown.totalLiquidCashCents)}, unpaid bills: ${fmt(breakdown.unpaidBillsCents)}, total debt: ${fmt(breakdown.totalDebtCents)}. $lensTail"
             }
+        }
+    }
+
+    private fun answerAffordabilityForRiskProfile(
+        priceCents: Long,
+        breakdown: BalanceBreakdown,
+        debts: List<DebtEntity>,
+        riskProfile: AiRiskProfile
+    ): String {
+        val eval = com.whimsafe.app.domain.WhimBalanceCalculator.evaluateImpulseBuy(priceCents, breakdown, debts)
+        if (priceCents == 0L) {
+            return "[${riskProfile.label}] ${eval.headline}. ${eval.detail}"
+        }
+
+        // HARD SAFETY FLOOR: Never permit spending past Safe-to-Spend Whim Balance in ANY risk profile.
+        if (priceCents > breakdown.safeToSpendWhimCents) {
+            val shortfall = fmt(priceCents - breakdown.safeToSpendWhimCents)
+            return when (riskProfile) {
+                AiRiskProfile.RISK_AVERSE ->
+                    "Skip for now (Risk-Averse). Exceeds safe whim balance by $shortfall and would breach protected bills, reserves, or cushion. Park it or pass."
+                AiRiskProfile.MEDIUM_RISK ->
+                    "${eval.headline}. ${eval.detail} Remaining whim balance after purchase: ${fmt(eval.remainingWhimAfterCents)}."
+                AiRiskProfile.HIGH_RISK ->
+                    "Skip for now — Protected Floor Active (High Risk). Even in High Risk mode, unpaid bills, debt minimums, and account reserves stay off-limits (short by $shortfall)."
+            }
+        }
+
+        val spendRatio = if (breakdown.safeToSpendWhimCents > 0L) {
+            priceCents.toDouble() / breakdown.safeToSpendWhimCents.toDouble()
+        } else 1.0
+        val topDebt = debts.filter { it.balanceCents > 0L && it.aprPercent > 0.0 }.maxByOrNull { it.aprPercent }
+
+        return when (riskProfile) {
+            AiRiskProfile.RISK_AVERSE -> {
+                val hasNotableDebt = topDebt != null && topDebt.aprPercent >= riskProfile.highAprAlertThreshold
+                when {
+                    spendRatio > riskProfile.maxWhimSpendRatio ->
+                        "Hold off — 24h Cool-Off Recommended (Risk-Averse). ${fmt(priceCents)} uses ${(spendRatio * 100).roundToLong()}% of your whim balance (over the 35% conservative cap). " +
+                            "Remaining after purchase: ${fmt(eval.remainingWhimAfterCents)}."
+                    hasNotableDebt ->
+                        "Caution — Debt Priority (Risk-Averse). Cash covers ${fmt(priceCents)} (leaving ${fmt(eval.remainingWhimAfterCents)}), " +
+                            "but redirecting it to ${topDebt.name} (${topDebt.aprPercent}% APR) saves ~${fmt(eval.annualDebtInterestSavedIfRedirectedCents)}/yr in interest."
+                    else ->
+                        "Yes — Conservative Safe Buy (Risk-Averse). Fits within your strict 35% whim cap with ${fmt(eval.remainingWhimAfterCents)} still buffered until payday."
+                }
+            }
+            AiRiskProfile.MEDIUM_RISK ->
+                "${eval.headline}. ${eval.detail} Remaining whim balance after purchase: ${fmt(eval.remainingWhimAfterCents)}."
+            AiRiskProfile.HIGH_RISK -> {
+                val hasPredatoryDebt = topDebt != null && topDebt.aprPercent >= riskProfile.highAprAlertThreshold
+                when {
+                    spendRatio <= riskProfile.maxWhimSpendRatio && !hasPredatoryDebt ->
+                        "Green Light — Opportunity-Forward (High Risk). ${fmt(priceCents)} fits within your flexible 90% whim ceiling while bills and reserves stay 100% protected. Remaining: ${fmt(eval.remainingWhimAfterCents)}."
+                    spendRatio <= riskProfile.maxWhimSpendRatio ->
+                        "Approved with Predatory-APR Note (High Risk). Bills & reserves stay safe (remaining ${fmt(eval.remainingWhimAfterCents)}), " +
+                            "though ${topDebt!!.name} (${topDebt.aprPercent}% APR) costs ~${fmt(eval.annualDebtInterestSavedIfRedirectedCents)}/yr if you don't redirect."
+                    else ->
+                        "Tight High-Risk Fit. Uses ${(spendRatio * 100).roundToLong()}% of safe whim balance (leaving ${fmt(eval.remainingWhimAfterCents)}); bills stay protected, but zero discretionary buffer remains until payday."
+                }
+            }
+        }
+    }
+
+    private fun answerDebtForRiskProfile(debts: List<DebtEntity>, riskProfile: AiRiskProfile): String {
+        val activeDebts = debts.filter { it.balanceCents > 0L }
+        val top = activeDebts.maxByOrNull { it.aprPercent }
+            ?: return "You have no active debts tracked right now."
+        val extraCents = when (riskProfile) {
+            AiRiskProfile.RISK_AVERSE -> 30_000L
+            AiRiskProfile.MEDIUM_RISK -> 20_000L
+            AiRiskProfile.HIGH_RISK -> 20_000L
+        }
+        val comp = DebtPayoffCalculator.compareStrategies(activeDebts, extraCents)
+        if (!comp.avalanche.isPayoffPossible) {
+            return "Warning: Your current payments do not cover monthly interest on ${top.name} (${top.aprPercent}% APR). Increase monthly debt payments to reduce principal."
+        }
+        return when (riskProfile) {
+            AiRiskProfile.RISK_AVERSE ->
+                "Risk-Averse Debt Plan: Attack ${top.name} (${top.aprPercent}% APR, ${fmt(top.balanceCents)}) first before discretionary spending. " +
+                    "Sweeping +$300/mo via Avalanche clears debt in ${comp.avalanche.monthsToDebtFree} months and saves ${fmt(comp.interestSavedByAvalancheCents)} vs. Snowball."
+            AiRiskProfile.MEDIUM_RISK ->
+                "Your highest-APR debt is ${top.name} at ${top.aprPercent}% (${fmt(top.balanceCents)}). " +
+                    "With +$200/mo extra, Avalanche clears all debt in ${comp.avalanche.monthsToDebtFree} months " +
+                    "and saves ${fmt(comp.interestSavedByAvalancheCents)} in interest vs. Snowball."
+            AiRiskProfile.HIGH_RISK -> {
+                if (top.aprPercent >= riskProfile.highAprAlertThreshold) {
+                    "High Risk Debt Plan: ${top.name} at ${top.aprPercent}% APR is predatory — wipe it out aggressively (+$200/mo clears debt in ${comp.avalanche.monthsToDebtFree} months), while keeping lower-APR balances at minimums."
+                } else {
+                    "High Risk Debt Plan: Your highest APR is ${top.name} at ${top.aprPercent}% (${fmt(top.balanceCents)}). " +
+                        "Below the 24% predatory threshold, you can pay minimums steadily and keep surplus cash flexible for higher-return opportunities (or +$200/mo clears in ${comp.avalanche.monthsToDebtFree} months)."
+                }
+            }
+        }
+    }
+
+    private fun answerLeaksForRiskProfile(
+        breakdown: BalanceBreakdown,
+        transactions: List<TransactionEntity>,
+        riskProfile: AiRiskProfile
+    ): String {
+        val friv = transactions.filter { it.isFrivolous }
+        val total = friv.sumOf { it.amountCents }
+        val topMerchant = friv.groupBy { it.merchant }
+            .maxByOrNull { (_, list) -> list.sumOf { it.amountCents } }?.key ?: "None yet"
+        return when (riskProfile) {
+            AiRiskProfile.RISK_AVERSE ->
+                "Risk-Averse Leak Audit: ${fmt(total)} across ${friv.size} frivolous purchases (top: $topMerchant). " +
+                    "Trimming 35% frees ${fmt((total * 0.35).roundToLong())} for your safety cushion or high-APR debt."
+            AiRiskProfile.MEDIUM_RISK ->
+                "Tracked frivolous spend: ${fmt(total)} across ${friv.size} purchases. Top impulse merchant: $topMerchant. " +
+                    "Your current daily whim allowance is ${fmt(breakdown.dailyWhimAllowanceCents)}/day."
+            AiRiskProfile.HIGH_RISK ->
+                "High Risk Leak Audit: ${fmt(total)} in discretionary spend (top: $topMerchant). " +
+                    "Spontaneous spend inside your ${fmt(breakdown.dailyWhimAllowanceCents)}/day allowance is fine—only cut recurring passive drips (~15% = ${fmt((total * 0.15).roundToLong())}) that don't add value."
         }
     }
 

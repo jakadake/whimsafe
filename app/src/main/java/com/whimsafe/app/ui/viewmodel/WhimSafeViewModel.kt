@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.whimsafe.app.ai.AiChatResponse
 import com.whimsafe.app.ai.AiEngineStatus
+import com.whimsafe.app.ai.AiRiskProfile
 import com.whimsafe.app.ai.BudgetStrategy
 import com.whimsafe.app.ai.GeneratedBudgetPlan
 import com.whimsafe.app.ai.InstalledModelStatus
@@ -97,6 +98,7 @@ data class WhimSafeUiState(
     val generatedBudgetPlan: GeneratedBudgetPlan? = null,
     val statementReport: StatementAnalysisReport? = null,
     val aiChatResponse: AiChatResponse? = null,
+    val secondOpinionResponse: AiChatResponse? = null,
     val isAiBusy: Boolean = false,
     val isPrivacyMasked: Boolean = false,
     val activeUndoTicket: UndoTicket? = null,
@@ -120,6 +122,7 @@ private data class AiUiBundle(
     val budgetPlan: GeneratedBudgetPlan?,
     val statementReport: StatementAnalysisReport?,
     val chatResponse: AiChatResponse?,
+    val secondOpinionResponse: AiChatResponse? = null,
     val isBusy: Boolean,
     val statusMessage: String?
 )
@@ -156,6 +159,7 @@ class WhimSafeViewModel(
     private val generatedBudgetPlan = MutableStateFlow<GeneratedBudgetPlan?>(null)
     private val statementReport = MutableStateFlow<StatementAnalysisReport?>(null)
     private val aiChatResponse = MutableStateFlow<AiChatResponse?>(null)
+    private val secondOpinionResponse = MutableStateFlow<AiChatResponse?>(null)
     private val isAiBusy = MutableStateFlow(false)
     private val statusMessage = MutableStateFlow<String?>(null)
 
@@ -175,8 +179,9 @@ class WhimSafeViewModel(
         statementReport,
         aiChatResponse
     ) { extra, status, plan, report, chat ->
-        AiUiBundle(extra, status, plan, report, chat, false, null)
-    }.combine(isAiBusy) { b, busy -> b.copy(isBusy = busy) }
+        AiUiBundle(extra, status, plan, report, chat, null, false, null)
+    }.combine(secondOpinionResponse) { b, second -> b.copy(secondOpinionResponse = second) }
+        .combine(isAiBusy) { b, busy -> b.copy(isBusy = busy) }
         .combine(statusMessage) { b, msg -> b.copy(statusMessage = msg) }
 
     private val qolBundle = combine(
@@ -285,6 +290,7 @@ class WhimSafeViewModel(
             generatedBudgetPlan = ai.budgetPlan,
             statementReport = ai.statementReport,
             aiChatResponse = ai.chatResponse,
+            secondOpinionResponse = ai.secondOpinionResponse,
             isAiBusy = ai.isBusy,
             isPrivacyMasked = qol.isPrivacyMasked,
             activeUndoTicket = qol.activeUndoTicket,
@@ -402,6 +408,7 @@ class WhimSafeViewModel(
     fun resetTransientSecurityState() {
         isPrivacyMaskedFlow.value = false
         activeSandboxPersonaFlow.value = null
+        secondOpinionResponse.value = null
         diagnosticsBundleFlow.value = diagnosticsBundleFlow.value.copy(pendingRestoreSnapshot = null)
         invalidateUndoState()
     }
@@ -893,6 +900,7 @@ class WhimSafeViewModel(
         if (question.isBlank() || isAiBusy.value) return
         viewModelScope.launch {
             isAiBusy.value = true
+            secondOpinionResponse.value = null
             try {
                 val state = uiState.value
                 aiChatResponse.value = aiEngine.askFinanceQuestion(
@@ -900,11 +908,46 @@ class WhimSafeViewModel(
                     settings = state.settings,
                     breakdown = state.breakdown,
                     debts = state.debts,
-                    transactions = state.transactions
+                    transactions = state.transactions,
+                    riskProfile = state.settings.aiRiskProfile
                 )
             } finally {
                 isAiBusy.value = false
             }
+        }
+    }
+
+    /**
+     * Re-evaluates the exact last AI Coach question under an alternative [AiRiskProfile]
+     * ("Get a Second Opinion") and displays it alongside the primary answer for comparison.
+     */
+    fun requestSecondOpinion(targetProfile: AiRiskProfile) {
+        val lastQuestion = aiChatResponse.value?.question?.takeIf { it.isNotBlank() } ?: return
+        if (isAiBusy.value) return
+        viewModelScope.launch {
+            isAiBusy.value = true
+            try {
+                val state = uiState.value
+                secondOpinionResponse.value = aiEngine.askFinanceQuestion(
+                    question = lastQuestion,
+                    settings = state.settings,
+                    breakdown = state.breakdown,
+                    debts = state.debts,
+                    transactions = state.transactions,
+                    riskProfile = targetProfile
+                )
+            } finally {
+                isAiBusy.value = false
+            }
+        }
+    }
+
+    /** Persists the user's default Local AI recommendation risk lens in encrypted Tink settings. */
+    fun setDefaultAiRiskProfile(profile: AiRiskProfile) {
+        if (blockIfSandboxActive()) return
+        viewModelScope.launch {
+            repository.updateSettings { it.copy(aiRiskProfile = profile) }
+            statusMessage.value = "Default AI lens set to ${profile.label}"
         }
     }
 

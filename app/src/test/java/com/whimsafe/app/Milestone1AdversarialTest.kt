@@ -49,8 +49,8 @@ class Milestone1AdversarialTest {
             waterfallExpanded = true
         )
         val encoded = UserFinanceSettingsCodec.serialize(malicious)
-        // Must have strictly 9 pipe-delimited fields (8 pipes), zero newlines
-        assertEquals(9, encoded.split("|").size)
+        // Must have strictly 10 pipe-delimited fields (9 pipes, v3 with aiRiskProfile), zero newlines
+        assertEquals(10, encoded.split("|").size)
         assertFalse(encoded.contains("\n"))
         assertFalse(encoded.contains("\r"))
 
