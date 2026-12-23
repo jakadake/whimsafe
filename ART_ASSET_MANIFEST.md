@@ -64,3 +64,11 @@
 | `PRIVACY_MASK_TEXT` | `"$•,•••.••"` | Uniform masked currency string | Fixed width so digit counts and negative signs are never leaked. |
 | `MinTouchTarget` | `48.dp` | Minimum interactive touch floor | Enforced across TopAppBar icons, Hero Payday pill, Waterfall toggle, and Impulse action buttons. |
 | `QuickImpulseAmountsDollars` | `[10, 25, 50, 100]` | Quick-Amount Impulse Chips (`#1`) | Configurable list in one constant if alpha feedback suggests different denominations. |
+
+---
+
+## 3. Illustration & Splash Art Assets (`res/drawable-nodpi/`)
+
+| Drawable Resource | File Path | Format & Aspect | Surface | Human Artist Paint-Over Direction |
+| :--- | :--- | :--- | :--- | :--- |
+| `R.drawable.whimsafe_welcome_hero` | `app/src/main/res/drawable-nodpi/whimsafe_welcome_hero.png` | PNG (`4:3`, zero baked text) | `WelcomeSplashScreen` Hero (`236dp` rounded card on `#0B1D3A`) | Minimalist sculpted metallic silver (`#CBD5E1`) geometric vault-shield emblem floating serenely over soft electric cyan (`#22D3EE`) protective light rings on a deep midnight blue (`#0B1D3A`) backdrop. Zero text or UI chrome. |

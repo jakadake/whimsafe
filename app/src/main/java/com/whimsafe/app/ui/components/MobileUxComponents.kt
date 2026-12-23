@@ -338,10 +338,25 @@ fun LivePasswordAuditCard(
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     PasswordRuleLine("Symbol (!@#\$%)", audit.hasSymbol, hasTypedPassword)
-                    PasswordRuleLine("No weak pattern", audit.noWeakPattern, hasTypedPassword)
+                    if (hasTypedPassword && !audit.noWeakPattern) {
+                        Text(
+                            text = "⚠ Common pattern (advisory)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AmberCaution
+                        )
+                    } else {
+                        PasswordRuleLine("No weak pattern", audit.noWeakPattern, hasTypedPassword)
+                    }
                     PasswordRuleLine("No username reuse", audit.noUsernameOverlap, hasTypedPassword)
                     PasswordRuleLine("Passwords match", audit.matchesConfirm, hasTypedConfirm)
                 }
+            }
+            if (hasTypedPassword && audit.advisoryWarning != null) {
+                Text(
+                    text = "⚠ ${audit.advisoryWarning}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AmberCaution
+                )
             }
         }
     }

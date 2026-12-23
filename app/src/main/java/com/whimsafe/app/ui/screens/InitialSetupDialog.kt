@@ -86,6 +86,7 @@ import java.io.File
  */
 @Composable
 fun InitialSetupDialog(
+    onBackToWelcome: (() -> Unit)? = null,
     onCompleteSetup: (InitialSetupState) -> Unit
 ) {
     val context = LocalContext.current
@@ -648,6 +649,10 @@ fun InitialSetupDialog(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     if (setupState.step != SetupStep.ACCOUNT_AND_PROFILE) {
                         OutlinedButton(onClick = { setupState = InitialSetupStateMachine.previousStep(setupState) }) {
+                            Text("Back")
+                        }
+                    } else if (onBackToWelcome != null) {
+                        OutlinedButton(onClick = onBackToWelcome) {
                             Text("Back")
                         }
                     } else {

@@ -43,10 +43,12 @@ data class PasswordAuditReport(
     val noUsernameOverlap: Boolean,
     val matchesConfirm: Boolean,
     val strengthTier: PasswordStrengthTier,
-    val blockingReason: String?
+    val blockingReason: String?,
+    val advisoryWarning: String? = null
 ) {
+    /** Hard policy gate: weak patterns emit a non-blocking advisory warning rather than blocking user choice. */
     val isPolicyValid: Boolean
-        get() = meetsMinLength && hasUppercase && hasLowercase && hasDigit && hasSymbol && noWeakPattern && noUsernameOverlap
+        get() = meetsMinLength && hasUppercase && hasLowercase && hasDigit && hasSymbol && noUsernameOverlap
 
     val isReadyToSubmit: Boolean
         get() = isPolicyValid && matchesConfirm
@@ -120,17 +122,21 @@ object PasswordHasher {
             !hasLower -> "Add at least one lowercase letter (a–z)."
             !hasDigit -> "Add at least one number (0–9)."
             !hasSymbol -> "Add at least one special symbol (e.g. ! @ # $ %)."
-            !noWeak -> "Avoid common words (like 'password' or '123456') and 4+ repeated characters."
             !noUserOverlap -> "Password must not contain your username or email."
             !matchesConfirm -> "Passwords do not match."
             else -> null
         }
 
-        val passedCore = listOf(meetsLen, hasUpper, hasLower, hasDigit, hasSymbol, noWeak, noUserOverlap).count { it }
+        val advisory = if (notBlank && !noWeak) {
+            "Common word or repeated characters detected. NIST SP 800-63B recommends avoiding predictable patterns, but you may continue."
+        } else null
+
+        val passedHardCore = listOf(meetsLen, hasUpper, hasLower, hasDigit, hasSymbol, noUserOverlap).count { it }
         val tier = when {
-            passedCore == 7 && password.size >= minLength + 4 -> PasswordStrengthTier.VAULT_GRADE
-            passedCore == 7 -> PasswordStrengthTier.STRONG
-            passedCore >= 4 -> PasswordStrengthTier.FAIR
+            passedHardCore == 6 && !noWeak -> PasswordStrengthTier.FAIR
+            passedHardCore == 6 && password.size >= minLength + 4 -> PasswordStrengthTier.VAULT_GRADE
+            passedHardCore == 6 -> PasswordStrengthTier.STRONG
+            passedHardCore >= 4 -> PasswordStrengthTier.FAIR
             else -> PasswordStrengthTier.WEAK
         }
 
@@ -145,7 +151,8 @@ object PasswordHasher {
             noUsernameOverlap = noUserOverlap,
             matchesConfirm = matchesConfirm,
             strengthTier = tier,
-            blockingReason = blocking
+            blockingReason = blocking,
+            advisoryWarning = advisory
         )
     }
 

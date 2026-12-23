@@ -182,13 +182,19 @@ class UxRebuildAndRegionalComplianceTest {
     // --- Round 3: Adversarial Checks ---
 
     @Test
-    fun passwordSweep_rejectsWeakPatternsRepeatedCharsAndUsernameOverlap() {
+    fun passwordSweep_warnsNonBlockinglyOnWeakPatternsAndBlocksUsernameOverlap() {
         val weakWord = PasswordHasher.evaluateLive("Password2026!#".toCharArray())
         assertFalse(weakWord.noWeakPattern)
-        assertFalse(weakWord.isPolicyValid)
+        assertNotNull(weakWord.advisoryWarning)
+        assertEquals(PasswordStrengthTier.FAIR, weakWord.strengthTier)
+        assertTrue("Weak pattern should warn non-blockingly", weakWord.isPolicyValid)
+        assertNull(weakWord.blockingReason)
 
         val repeated = PasswordHasher.evaluateLive("Aaaa1234!@#\$".toCharArray())
         assertFalse(repeated.noWeakPattern)
+        assertNotNull(repeated.advisoryWarning)
+        assertEquals(PasswordStrengthTier.FAIR, repeated.strengthTier)
+        assertTrue("Repeated-char pattern should warn non-blockingly", repeated.isPolicyValid)
 
         val userOverlap = PasswordHasher.evaluateLive(
             password = "Jordan!Secure#99".toCharArray(),

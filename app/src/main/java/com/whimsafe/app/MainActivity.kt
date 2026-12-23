@@ -50,6 +50,7 @@ import com.whimsafe.app.ui.components.WhimSafeIcons
 import com.whimsafe.app.ui.components.dismissKeyboardOnTapOutside
 import com.whimsafe.app.ui.navigation.WhimSafeAppShell
 import com.whimsafe.app.ui.screens.InitialSetupDialog
+import com.whimsafe.app.ui.screens.WelcomeSplashScreen
 import com.whimsafe.app.ui.theme.WhimSafeTheme
 import com.whimsafe.app.ui.viewmodel.WhimSafeViewModel
 import kotlinx.coroutines.launch
@@ -75,6 +76,7 @@ class MainActivity : FragmentActivity() {
             WhimSafeTheme {
                 val scope = rememberCoroutineScope()
                 var needsInitialSetup by remember { mutableStateOf<Boolean?>(null) }
+                var hasDismissedWelcomeSplash by remember { mutableStateOf(false) }
                 var loginUser by remember { mutableStateOf("") }
                 var loginPass by remember { mutableStateOf("") }
                 var showLoginPass by remember { mutableStateOf(false) }
@@ -85,8 +87,15 @@ class MainActivity : FragmentActivity() {
                 }
 
                 when {
+                    needsInitialSetup == true && !hasDismissedWelcomeSplash -> {
+                        WelcomeSplashScreen(
+                            onGetStarted = { hasDismissedWelcomeSplash = true }
+                        )
+                    }
+
                     needsInitialSetup == true -> {
                         InitialSetupDialog(
+                            onBackToWelcome = { hasDismissedWelcomeSplash = false },
                             onCompleteSetup = { setup ->
                                 scope.launch {
                                     val reg = app.authProvider.register(
