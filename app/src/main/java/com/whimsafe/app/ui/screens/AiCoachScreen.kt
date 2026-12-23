@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import com.whimsafe.app.ai.AiRiskProfile
 import com.whimsafe.app.ai.AiStarterPrompts
 import com.whimsafe.app.ai.BudgetStrategy
+import com.whimsafe.app.ui.components.BudgetStrategySelectorCard
+import com.whimsafe.app.ui.components.InfoTooltipButton
 import com.whimsafe.app.ui.components.SectionHeader
 import com.whimsafe.app.ui.components.WhimSafeIcons
 import com.whimsafe.app.ui.components.WhimSafeVisualTokens
@@ -155,6 +157,10 @@ fun AiCoachScreen(
                                 tint = WhimSafeVisualTokens.CyanAccent
                             )
                             Text("AI Recommendation Model", style = MaterialTheme.typography.titleMedium)
+                            InfoTooltipButton(
+                                title = "AI Recommendation Risk Models",
+                                explanation = "Choose how conservative or flexible your on-device AI Coach should be:\n\n• Risk-Averse: caps single impulses at 35% of whim balance and pushes debt paydown & cushion first.\n• Medium Risk: balanced WhimSafe guardrails.\n• High Risk: flexible up to 90% of whim balance, while unpaid bills and reserves ALWAYS stay protected."
+                            )
                         }
                         if (activeLens == AiRiskProfile.HIGH_RISK) {
                             Text(
@@ -188,15 +194,12 @@ fun AiCoachScreen(
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader("Local AI Budget Generator", "Tailored to your bills, debt minimums, and income")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        BudgetStrategy.entries.forEach { strat ->
-                            FilterChip(
-                                selected = selectedStrategy == strat,
-                                onClick = { selectedStrategy = strat },
-                                label = { Text(strat.label.substringBefore(" ")) }
-                            )
-                        }
-                    }
+                    BudgetStrategySelectorCard(
+                        selected = selectedStrategy,
+                        onSelect = { selectedStrategy = it },
+                        monthlyIncomeCents = state.settings.monthlyNetIncomeCents,
+                        monthlyBillsCents = state.bills.sumOf { it.amountCents }
+                    )
                     Button(
                         onClick = { onGenerateBudget(selectedStrategy) },
                         modifier = Modifier.fillMaxWidth()

@@ -74,11 +74,20 @@ object InitialSetupStateMachine {
         return null
     }
 
-    fun validateProfileStep(draft: ProfileDraft, today: LocalDate = LocalDate.now()): String? {
+    fun validateProfileStep(
+        draft: ProfileDraft,
+        today: LocalDate = LocalDate.now(),
+        minPasswordLength: Int = PasswordHasher.MIN_PASSWORD_LENGTH
+    ): String? {
         if (draft.fullName.trim().length < 2) return "Enter your full name."
         if (draft.usernameOrEmail.trim().length < 3) return "Enter a valid username or email."
-        PasswordHasher.validatePasswordPolicy(draft.password.toCharArray())?.let { return it }
-        if (draft.password != draft.confirmPassword) return "Passwords do not match."
+        val pwAudit = PasswordHasher.evaluateLive(
+            password = draft.password.toCharArray(),
+            confirmPassword = draft.confirmPassword.toCharArray(),
+            usernameOrEmail = draft.usernameOrEmail,
+            minLength = minPasswordLength
+        )
+        pwAudit.blockingReason?.let { return it }
         validateDob(draft.dateOfBirthIso, today)?.let { return it }
         if (draft.streetAddress.trim().length < 4 || draft.city.trim().length < 2 || draft.postalCode.trim().length < 3) {
             return "Enter a complete payment address (street, city, and postal code)."

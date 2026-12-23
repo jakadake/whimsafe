@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -42,7 +44,10 @@ import com.whimsafe.app.data.local.AccountType
 import com.whimsafe.app.data.local.RecurringBillEntity
 import com.whimsafe.app.data.local.UserProfileEntity
 import com.whimsafe.app.data.remote.AuthResult
+import com.whimsafe.app.domain.RegionalComplianceEngine
 import com.whimsafe.app.security.BiometricLockManager
+import com.whimsafe.app.ui.components.WhimSafeIcons
+import com.whimsafe.app.ui.components.dismissKeyboardOnTapOutside
 import com.whimsafe.app.ui.navigation.WhimSafeAppShell
 import com.whimsafe.app.ui.screens.InitialSetupDialog
 import com.whimsafe.app.ui.theme.WhimSafeTheme
@@ -72,6 +77,8 @@ class MainActivity : FragmentActivity() {
                 var needsInitialSetup by remember { mutableStateOf<Boolean?>(null) }
                 var loginUser by remember { mutableStateOf("") }
                 var loginPass by remember { mutableStateOf("") }
+                var showLoginPass by remember { mutableStateOf(false) }
+                val regionalProfile = remember { RegionalComplianceEngine.detectProfile() }
 
                 LaunchedEffect(Unit) {
                     needsInitialSetup = !app.authProvider.hasRegisteredAccount()
@@ -148,7 +155,7 @@ class MainActivity : FragmentActivity() {
                     }
 
                     else -> {
-                        Surface(modifier = Modifier.fillMaxSize()) {
+                        Surface(modifier = Modifier.fillMaxSize().dismissKeyboardOnTapOutside()) {
                             Column(
                                 modifier = Modifier.fillMaxSize().padding(24.dp),
                                 verticalArrangement = Arrangement.Center,
@@ -157,11 +164,17 @@ class MainActivity : FragmentActivity() {
                                 Icon(Icons.Default.Lock, contentDescription = "Vault Locked", tint = MaterialTheme.colorScheme.primary)
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Text("WhimSafe Login Challenge", style = MaterialTheme.typography.headlineSmall)
+                                Text(
+                                    text = regionalProfile.complianceFramework,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                                 Spacer(modifier = Modifier.height(12.dp))
                                 OutlinedTextField(
                                     value = loginUser,
                                     onValueChange = { loginUser = it },
                                     label = { Text("Username or Email") },
+                                    placeholder = { Text("e.g. jordan@example.com", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)) },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -169,8 +182,17 @@ class MainActivity : FragmentActivity() {
                                 OutlinedTextField(
                                     value = loginPass,
                                     onValueChange = { loginPass = it },
-                                    label = { Text("Password") },
-                                    visualTransformation = PasswordVisualTransformation(),
+                                    label = { Text("Vault Password") },
+                                    placeholder = { Text("Enter your vault password", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)) },
+                                    visualTransformation = if (showLoginPass) VisualTransformation.None else PasswordVisualTransformation(),
+                                    trailingIcon = {
+                                        IconButton(onClick = { showLoginPass = !showLoginPass }) {
+                                            Icon(
+                                                imageVector = if (showLoginPass) WhimSafeIcons.PasswordHidden else WhimSafeIcons.PasswordVisible,
+                                                contentDescription = if (showLoginPass) "Hide password" else "Show password"
+                                            )
+                                        }
+                                    },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )

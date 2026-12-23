@@ -4,6 +4,7 @@ package com.whimsafe.app.ui.components
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CompareArrows
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AccountBalance
@@ -15,6 +16,7 @@ import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -22,7 +24,9 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MonitorHeart
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Science
@@ -126,4 +130,12 @@ object WhimSafeIcons {
 
     // Second Opinion AI Risk Profile switcher icon
     val SecondOpinion: ImageVector = Icons.Default.Balance
+
+    // Mobile UX Kit & Regional Compliance semantic icons
+    val HelpTooltip: ImageVector = Icons.AutoMirrored.Filled.HelpOutline
+    val PasswordVisible: ImageVector = Icons.Default.Visibility
+    val PasswordHidden: ImageVector = Icons.Default.VisibilityOff
+    val SamplePdf: ImageVector = Icons.Default.PictureAsPdf
+    val RegionalShield: ImageVector = Icons.Default.Public
+    val RemoveItem: ImageVector = Icons.Default.Close
 }

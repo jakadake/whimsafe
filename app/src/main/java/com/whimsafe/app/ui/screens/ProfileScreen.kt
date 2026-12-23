@@ -44,10 +44,14 @@ import com.whimsafe.app.diagnostics.HardwareSelfTestReport
 import com.whimsafe.app.domain.CycleResetPreview
 import com.whimsafe.app.domain.InitialSetupStateMachine
 import com.whimsafe.app.domain.PaydayCountdownResult
+import com.whimsafe.app.domain.RegionalComplianceEngine
+import com.whimsafe.app.domain.RegionalDateFormatter
 import com.whimsafe.app.domain.SyntheticPersonaType
 import com.whimsafe.app.security.VaultBackupCrypto
 import com.whimsafe.app.security.VaultChecksumProof
 import com.whimsafe.app.ui.components.CycleResetConfirmationDialog
+import com.whimsafe.app.ui.components.InfoTooltipButton
+import com.whimsafe.app.ui.components.RegionalDobTextField
 import com.whimsafe.app.ui.components.WhimSafeIcons
 import com.whimsafe.app.ui.components.WhimSafeVisualTokens
 import com.whimsafe.app.ui.theme.AmberCaution
@@ -86,6 +90,7 @@ fun ProfileScreen(
     onLockVault: () -> Unit
 ) {
     val context = LocalContext.current
+    val regionalProfile = remember { RegionalComplianceEngine.detectProfile() }
     var showCycleResetDialog by remember { mutableStateOf(false) }
     var showAlphaDiagnostics by remember { mutableStateOf(false) }
     var showExportBackupDialog by remember { mutableStateOf(false) }
@@ -97,6 +102,9 @@ fun ProfileScreen(
     var backupError by remember { mutableStateOf<String?>(null) }
     var fullName by remember(profile?.fullName) { mutableStateOf(profile?.fullName ?: "") }
     var dob by remember(profile?.dateOfBirthIso) { mutableStateOf(profile?.dateOfBirthIso ?: "") }
+    var dobDigits by remember(profile?.dateOfBirthIso, regionalProfile.dateOrder) {
+        mutableStateOf(RegionalDateFormatter.isoToRawDigits(profile?.dateOfBirthIso ?: "", regionalProfile.dateOrder))
+    }
     var street by remember(profile?.streetAddress) { mutableStateOf(profile?.streetAddress ?: "") }
     var city by remember(profile?.city) { mutableStateOf(profile?.city ?: "") }
     var stateRegion by remember(profile?.stateRegion) { mutableStateOf(profile?.stateRegion ?: "") }
@@ -158,12 +166,74 @@ fun ProfileScreen(
             OutlinedButton(onClick = { photoPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (photoPath != null) "Update Profile Photo (Saved)" else "Add Profile Photo")
             }
-            OutlinedTextField(value = fullName, onValueChange = { fullName = it }, label = { Text("Full Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = dob, onValueChange = { dob = it }, label = { Text("Date of Birth (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = street, onValueChange = { street = it }, label = { Text("Payment Street Address") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("City") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = stateRegion, onValueChange = { stateRegion = it }, label = { Text("State / Region") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = postal, onValueChange = { postal = it }, label = { Text("Postal Code") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                value = fullName,
+                onValueChange = { fullName = it },
+                label = { Text("Full Name") },
+                placeholder = { Text("e.g. Jordan Taylor", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            RegionalDobTextField(
+                rawDigits = dobDigits,
+                onRawDigitsChange = { digits ->
+                    dobDigits = digits
+                    dob = RegionalDateFormatter.digitsToIsoOrNull(digits, regionalProfile.dateOrder).orEmpty()
+                },
+                profile = regionalProfile
+            )
+            OutlinedTextField(
+                value = street,
+                onValueChange = { street = it },
+                label = { Text("Payment Street Address") },
+                placeholder = { Text("e.g. 742 Evergreen Terrace", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = city,
+                onValueChange = { city = it },
+                label = { Text("City") },
+                placeholder = { Text("e.g. Maplewood", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = stateRegion,
+                onValueChange = { stateRegion = it },
+                label = { Text(regionalProfile.stateRegionLabel) },
+                placeholder = { Text(regionalProfile.stateRegionExample, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = postal,
+                onValueChange = { postal = it },
+                label = { Text(regionalProfile.postalCodeLabel) },
+                placeholder = { Text(regionalProfile.postalCodeExample, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Card(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), shape = RoundedCornerShape(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Regional Security Compliance", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "${regionalProfile.complianceFramework} • ${regionalProfile.dateOrder.patternLabel}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    InfoTooltipButton(
+                        title = regionalProfile.complianceFramework,
+                        explanation = regionalProfile.complianceSummary
+                    )
+                }
+            }
             errorMsg?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium) }
             Button(
                 onClick = {

@@ -46,6 +46,7 @@ import com.whimsafe.app.ui.components.ImportReconciliationDialog
 import com.whimsafe.app.ui.components.LocalPrivacyMasked
 import com.whimsafe.app.ui.components.WhimSafeIcons
 import com.whimsafe.app.ui.components.WhimSafeVisualTokens
+import com.whimsafe.app.ui.components.dismissKeyboardOnTapOutside
 import com.whimsafe.app.ui.theme.AmberCaution
 import com.whimsafe.app.ui.screens.AccountsScreen
 import com.whimsafe.app.ui.screens.AiCoachScreen
@@ -124,6 +125,7 @@ fun WhimSafeAppShell(
 
     CompositionLocalProvider(LocalPrivacyMasked provides state.isPrivacyMasked) {
         Scaffold(
+            modifier = Modifier.dismissKeyboardOnTapOutside(),
             topBar = {
                 TopAppBar(
                     title = {

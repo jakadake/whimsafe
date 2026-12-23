@@ -44,6 +44,12 @@
 | `SandboxPersona` | `Icons.Default.Science` | `22x22dp` Vector XML | Sandbox Personas Card (`#D97706` amber) | Minimal lab-flask emblem indicating an isolated in-memory alpha stress-test sandbox. |
 | `VaultChecksum` | `Icons.Default.VerifiedUser` | `22x22dp` Vector XML | Zero-Data Checksum Card (`#10B981`) | Geometric verification shield with subtle hash-grid notch representing zero-PII integrity proof. |
 | `SecondOpinion` | `Icons.Default.Balance` | `22x22dp` Vector XML | Local AI Risk Lens / Second Opinion (`#22D3EE`) | Balanced geometric scales icon representing switching between Risk-Averse, Medium Risk, and High Risk lenses. |
+| `HelpTooltip` | `Icons.AutoMirrored.Filled.HelpOutline` | `20x20dp` Vector XML (`40dp+` touch) | Inline Field & Card Tooltips (`#22D3EE`) | Crisp circled question-mark glyph signaling plain-English explanations on tap. |
+| `PasswordVisible` | `Icons.Default.Visibility` | `22x22dp` Vector XML | Password Fields (`onSurfaceVariant`) | Minimal open-eye glyph toggling vault password visibility cleanly. |
+| `PasswordHidden` | `Icons.Default.VisibilityOff` | `22x22dp` Vector XML | Password Fields (`onSurfaceVariant`) | Minimal slashed-eye glyph re-masking vault password input. |
+| `SamplePdf` | `Icons.Default.PictureAsPdf` | `22x22dp` Vector XML | Setup Step 2 Sample PDF Button (`#22D3EE`) | Clean document badge with subtle PDF corner fold for randomized test statement import. |
+| `RegionalShield` | `Icons.Default.Public` | `22x22dp` Vector XML | Regional Compliance Banner (`#0A1628`) | Geometric globe emblem conveying locale-aware privacy and regional security compliance. |
+| `RemoveItem` | `Icons.Default.Close` | `20x20dp` Vector XML (`48dp` touch) | Removable Bill / Draft Rows (`#EF4444`) | Clean minimal cross icon for removing draft recurring bills during onboarding. |
 
 ---
 

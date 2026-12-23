@@ -14,10 +14,44 @@ import com.whimsafe.app.domain.ParsedStatementResult
 import com.whimsafe.app.domain.StatementParser
 import kotlin.math.roundToLong
 
+/** Transparent percentage split & plain-English explanation for UI strategy cards. */
+data class StrategyAllocationPreview(
+    val needsPct: Int,
+    val wantsPct: Int,
+    val savingsPct: Int,
+    val extraDebtPct: Int,
+    val explanation: String
+)
+
 enum class BudgetStrategy(val label: String, val tagline: String) {
     BALANCED_50_30_20("Balanced 50/30/20", "Steady essentials, fun money, and savings"),
     DEBT_CRUSHER("Debt Crusher", "Tightens impulse budget to wipe out high-APR debt faster"),
-    WHIM_MAXIMIZER("Guilt-Free Whim", "Covers bills & minimums first, maximizes safe spending")
+    WHIM_MAXIMIZER("Guilt-Free Whim", "Covers bills & minimums first, maximizes safe spending");
+
+    /** Mirrors the exact allocation weights used by [LocalFinancialAnalyzer.generateBudget]. */
+    fun allocationPreview(): StrategyAllocationPreview = when (this) {
+        BALANCED_50_30_20 -> StrategyAllocationPreview(
+            needsPct = 34,
+            wantsPct = 30,
+            savingsPct = 20,
+            extraDebtPct = 16,
+            explanation = "Splits leftover income evenly across groceries/transit (34%), dining & fun (30%), emergency savings (20%), and extra debt paydown (16%)."
+        )
+        DEBT_CRUSHER -> StrategyAllocationPreview(
+            needsPct = 31,
+            wantsPct = 16,
+            savingsPct = 13,
+            extraDebtPct = 40,
+            explanation = "Cuts dining & impulse spending nearly in half (16%) and redirects 40% of leftover income straight to crushing high-APR debt."
+        )
+        WHIM_MAXIMIZER -> StrategyAllocationPreview(
+            needsPct = 31,
+            wantsPct = 46,
+            savingsPct = 13,
+            extraDebtPct = 10,
+            explanation = "After locking away bills, debt minimums, and essentials, puts 46% into your Safe-to-Spend Whim & dining pool for maximum guilt-free enjoyment."
+        )
+    }
 }
 
 data class GeneratedBudgetPlan(

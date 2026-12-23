@@ -53,6 +53,7 @@ import com.whimsafe.app.domain.CoolOffPolicy
 import com.whimsafe.app.domain.ImpulseEvaluation
 import com.whimsafe.app.domain.ImpulseVerdict
 import com.whimsafe.app.domain.PaydayCountdownCalculator
+import com.whimsafe.app.ui.components.InfoTooltipButton
 import com.whimsafe.app.ui.components.MetricPill
 import com.whimsafe.app.ui.components.SectionHeader
 import com.whimsafe.app.ui.components.WaterfallRow
@@ -117,11 +118,21 @@ fun HomeScreen(
                 colors = CardDefaults.cardColors(containerColor = EmeraldDark)
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
-                    Text(
-                        text = "SAFE TO SPEND ON A WHIM",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.8f)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "SAFE TO SPEND ON A WHIM",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.8f)
+                        )
+                        InfoTooltipButton(
+                            title = "What Is Whim Balance?",
+                            explanation = "Your Whim Balance is the exact cash you can spend guilt-free right now. WhimSafe automatically subtracts unpaid recurring bills, debt minimums, account minimum reserves, remaining Needs budgets, active savings goals, and your personal safety cushion."
+                        )
+                    }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = maskedCurrency(state.breakdown.safeToSpendWhimCents),
