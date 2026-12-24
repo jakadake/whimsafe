@@ -2,6 +2,8 @@
 
 package com.whimsafe.app.data.local
 
+import com.whimsafe.app.ai.AiRiskProfile
+import com.whimsafe.shared.ai.SharedAiRiskProfile
 import com.whimsafe.shared.model.SharedAccount
 import com.whimsafe.shared.model.SharedAccountType
 import com.whimsafe.shared.model.SharedBudgetCategory
@@ -12,6 +14,7 @@ import com.whimsafe.shared.model.SharedDebt
 import com.whimsafe.shared.model.SharedFinanceSettings
 import com.whimsafe.shared.model.SharedImpulseDecision
 import com.whimsafe.shared.model.SharedMerchantRule
+import com.whimsafe.shared.model.SharedPaydayScheduleType
 import com.whimsafe.shared.model.SharedRecurringBill
 import com.whimsafe.shared.model.SharedSavingsGoal
 import com.whimsafe.shared.model.SharedTransaction
@@ -41,6 +44,41 @@ fun BudgetGroup.toShared(): SharedBudgetGroup = when (this) {
     BudgetGroup.WANTS -> SharedBudgetGroup.WANTS
     BudgetGroup.SAVINGS -> SharedBudgetGroup.SAVINGS
     BudgetGroup.DEBT -> SharedBudgetGroup.DEBT
+}
+
+fun SharedBudgetGroup.toEntity(): BudgetGroup = when (this) {
+    SharedBudgetGroup.NEEDS -> BudgetGroup.NEEDS
+    SharedBudgetGroup.WANTS -> BudgetGroup.WANTS
+    SharedBudgetGroup.SAVINGS -> BudgetGroup.SAVINGS
+    SharedBudgetGroup.DEBT -> BudgetGroup.DEBT
+}
+
+fun PaydayScheduleType.toShared(): SharedPaydayScheduleType = when (this) {
+    PaydayScheduleType.MANUAL -> SharedPaydayScheduleType.MANUAL
+    PaydayScheduleType.WEEKLY -> SharedPaydayScheduleType.WEEKLY
+    PaydayScheduleType.BIWEEKLY -> SharedPaydayScheduleType.BIWEEKLY
+    PaydayScheduleType.SEMI_MONTHLY -> SharedPaydayScheduleType.SEMI_MONTHLY
+    PaydayScheduleType.MONTHLY -> SharedPaydayScheduleType.MONTHLY
+}
+
+fun SharedPaydayScheduleType.toEntity(): PaydayScheduleType = when (this) {
+    SharedPaydayScheduleType.MANUAL -> PaydayScheduleType.MANUAL
+    SharedPaydayScheduleType.WEEKLY -> PaydayScheduleType.WEEKLY
+    SharedPaydayScheduleType.BIWEEKLY -> PaydayScheduleType.BIWEEKLY
+    SharedPaydayScheduleType.SEMI_MONTHLY -> PaydayScheduleType.SEMI_MONTHLY
+    SharedPaydayScheduleType.MONTHLY -> PaydayScheduleType.MONTHLY
+}
+
+fun AiRiskProfile.toSharedRiskProfile(): SharedAiRiskProfile = when (this) {
+    AiRiskProfile.RISK_AVERSE -> SharedAiRiskProfile.RISK_AVERSE
+    AiRiskProfile.MEDIUM_RISK -> SharedAiRiskProfile.MEDIUM_RISK
+    AiRiskProfile.HIGH_RISK -> SharedAiRiskProfile.HIGH_RISK
+}
+
+fun SharedAiRiskProfile.toAppRiskProfile(): AiRiskProfile = when (this) {
+    SharedAiRiskProfile.RISK_AVERSE -> AiRiskProfile.RISK_AVERSE
+    SharedAiRiskProfile.MEDIUM_RISK -> AiRiskProfile.MEDIUM_RISK
+    SharedAiRiskProfile.HIGH_RISK -> AiRiskProfile.HIGH_RISK
 }
 
 fun CoolOffStatus.toShared(): SharedCoolOffStatus = when (this) {
@@ -87,6 +125,14 @@ fun BudgetCategoryEntity.toShared(): SharedBudgetCategory = SharedBudgetCategory
     spentThisMonthCents = spentThisMonthCents
 )
 
+fun SharedBudgetCategory.toEntity(): BudgetCategoryEntity = BudgetCategoryEntity(
+    id = id,
+    name = name,
+    group = group.toEntity(),
+    monthlyLimitCents = monthlyLimitCents,
+    spentThisMonthCents = spentThisMonthCents
+)
+
 fun RecurringBillEntity.toShared(): SharedRecurringBill = SharedRecurringBill(
     id = id,
     name = name,
@@ -112,7 +158,30 @@ fun DebtEntity.toShared(): SharedDebt = SharedDebt(
     isPaidThisCycle = isPaidThisCycle
 )
 
+fun SharedDebt.toEntity(): DebtEntity = DebtEntity(
+    id = id,
+    name = name,
+    lender = lender,
+    balanceCents = balanceCents,
+    aprPercent = aprPercent,
+    minimumPaymentCents = minimumPaymentCents,
+    dueDayOfMonth = dueDayOfMonth,
+    isPaidThisCycle = isPaidThisCycle
+)
+
 fun SavingsGoalEntity.toShared(): SharedSavingsGoal = SharedSavingsGoal(
+    id = id,
+    name = name,
+    targetAmountCents = targetAmountCents,
+    currentSavedCents = currentSavedCents,
+    monthlyContributionCents = monthlyContributionCents,
+    contributedThisCycleCents = contributedThisCycleCents,
+    isPaused = isPaused,
+    deductFromWhimBalance = deductFromWhimBalance,
+    targetDateIso = targetDateIso
+)
+
+fun SharedSavingsGoal.toEntity(): SavingsGoalEntity = SavingsGoalEntity(
     id = id,
     name = name,
     targetAmountCents = targetAmountCents,
@@ -171,7 +240,27 @@ fun SharedMerchantRule.toEntity(): MerchantRuleEntity = MerchantRuleEntity(
 fun UserFinanceSettings.toShared(): SharedFinanceSettings = SharedFinanceSettings(
     monthlyNetIncomeCents = monthlyNetIncomeCents,
     daysUntilNextPayday = daysUntilNextPayday,
-    safetyCushionCents = safetyCushionCents
+    safetyCushionCents = safetyCushionCents,
+    localLlmModelPath = localLlmModelPath,
+    preferredAiMode = preferredAiMode,
+    paydayScheduleType = paydayScheduleType.toShared(),
+    paydayAnchorDateIso = paydayAnchorDateIso,
+    adjustPaydayForWeekends = adjustPaydayForWeekends,
+    waterfallExpanded = waterfallExpanded,
+    aiRiskProfile = aiRiskProfile.toSharedRiskProfile()
+)
+
+fun SharedFinanceSettings.toEntity(): UserFinanceSettings = UserFinanceSettings(
+    monthlyNetIncomeCents = monthlyNetIncomeCents,
+    daysUntilNextPayday = daysUntilNextPayday,
+    safetyCushionCents = safetyCushionCents,
+    localLlmModelPath = localLlmModelPath,
+    preferredAiMode = preferredAiMode,
+    paydayScheduleType = paydayScheduleType.toEntity(),
+    paydayAnchorDateIso = paydayAnchorDateIso,
+    adjustPaydayForWeekends = adjustPaydayForWeekends,
+    waterfallExpanded = waterfallExpanded,
+    aiRiskProfile = aiRiskProfile.toAppRiskProfile()
 )
 
 fun SharedRecurringBill.toEntity(): RecurringBillEntity = RecurringBillEntity(

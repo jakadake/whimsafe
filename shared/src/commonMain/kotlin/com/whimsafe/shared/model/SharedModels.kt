@@ -2,6 +2,8 @@
 
 package com.whimsafe.shared.model
 
+import com.whimsafe.shared.ai.SharedAiRiskProfile
+
 /**
  * Pure-Kotlin, zero-framework domain models shared between Android (`:app`) and iOS (`WhimSafeCore.xcframework`).
  *
@@ -130,10 +132,25 @@ data class SharedMerchantRule(
     val updatedEpochMs: Long = 0L
 )
 
+enum class SharedPaydayScheduleType(val label: String) {
+    MANUAL("Manual"),
+    WEEKLY("Weekly"),
+    BIWEEKLY("Biweekly"),
+    SEMI_MONTHLY("Semi-Monthly"),
+    MONTHLY("Monthly")
+}
+
 data class SharedFinanceSettings(
     val monthlyNetIncomeCents: Long = 490_000L,
     val daysUntilNextPayday: Int = 9,
-    val safetyCushionCents: Long = 20_000L
+    val safetyCushionCents: Long = 20_000L,
+    val localLlmModelPath: String = "gemma3-1b-it-int4.task",
+    val preferredAiMode: String = "AUTO_LOCAL",
+    val paydayScheduleType: SharedPaydayScheduleType = SharedPaydayScheduleType.MANUAL,
+    val paydayAnchorDateIso: String = "",
+    val adjustPaydayForWeekends: Boolean = true,
+    val waterfallExpanded: Boolean = false,
+    val aiRiskProfile: SharedAiRiskProfile = SharedAiRiskProfile.MEDIUM_RISK
 )
 
 enum class SharedTransactionType {

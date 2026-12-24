@@ -7,8 +7,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.whimsafe.app.ai.AiRiskProfile
-import com.whimsafe.app.domain.PaydayCountdownCalculator
 import com.whimsafe.app.security.EncryptedPrefsCipher
+import com.whimsafe.shared.data.UserFinanceSettingsCodec as SharedUserFinanceSettingsCodec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -65,71 +65,11 @@ data class UserFinanceSettings(
  *   v3 (Second Op):   ...|waterfallExpanded|aiRiskProfile
  */
 object UserFinanceSettingsCodec {
-    /** Removes delimiter and control characters so user input can never forge extra fields. */
-    private fun sanitizeField(raw: String): String =
-        raw.replace("|", "")
-            .replace("\r", "")
-            .replace("\n", "")
-            .trim()
+    fun serialize(s: UserFinanceSettings): String =
+        SharedUserFinanceSettingsCodec.serialize(s.toShared())
 
-    fun serialize(s: UserFinanceSettings): String {
-        val cleanAnchor = sanitizeField(s.paydayAnchorDateIso).let { candidate ->
-            if (PaydayCountdownCalculator.validateAnchorDate(candidate) == null) candidate else ""
-        }
-        return listOf(
-            s.monthlyNetIncomeCents.coerceAtLeast(0L).toString(),
-            s.daysUntilNextPayday.coerceIn(1, 31).toString(),
-            s.safetyCushionCents.coerceAtLeast(0L).toString(),
-            sanitizeField(s.localLlmModelPath).ifBlank { "gemma3-1b-it-int4.task" },
-            sanitizeField(s.preferredAiMode).ifBlank { "AUTO_LOCAL" },
-            s.paydayScheduleType.name,
-            cleanAnchor,
-            s.adjustPaydayForWeekends.toString(),
-            s.waterfallExpanded.toString(),
-            s.aiRiskProfile.name
-        ).joinToString("|")
-    }
-
-    fun deserialize(raw: String?): UserFinanceSettings {
-        if (raw.isNullOrBlank()) return UserFinanceSettings()
-        val parts = raw.split("|")
-        // Reject malformed blobs with fewer than the original v1 5-field layout
-        if (parts.size < 5) return UserFinanceSettings()
-
-        val scheduleType = parts.getOrNull(5)
-            ?.let { name -> runCatching { PaydayScheduleType.valueOf(name.trim()) }.getOrNull() }
-            ?: PaydayScheduleType.MANUAL
-
-        val anchorIso = parts.getOrNull(6)
-            ?.trim()
-            ?.takeIf { PaydayCountdownCalculator.validateAnchorDate(it) == null }
-            ?: ""
-
-        val adjustWeekends = parts.getOrNull(7)
-            ?.trim()
-            ?.toBooleanStrictOrNull()
-            ?: true
-
-        val waterfallExpanded = parts.getOrNull(8)
-            ?.trim()
-            ?.toBooleanStrictOrNull()
-            ?: false
-
-        val riskProfile = AiRiskProfile.fromRaw(parts.getOrNull(9))
-
-        return UserFinanceSettings(
-            monthlyNetIncomeCents = parts[0].trim().toLongOrNull()?.coerceAtLeast(0L) ?: 490_000L,
-            daysUntilNextPayday = parts[1].trim().toIntOrNull()?.coerceIn(1, 31) ?: 9,
-            safetyCushionCents = parts[2].trim().toLongOrNull()?.coerceAtLeast(0L) ?: 20_000L,
-            localLlmModelPath = sanitizeField(parts[3]).ifBlank { "gemma3-1b-it-int4.task" },
-            preferredAiMode = sanitizeField(parts[4]).ifBlank { "AUTO_LOCAL" },
-            paydayScheduleType = scheduleType,
-            paydayAnchorDateIso = anchorIso,
-            adjustPaydayForWeekends = adjustWeekends,
-            waterfallExpanded = waterfallExpanded,
-            aiRiskProfile = riskProfile
-        )
-    }
+    fun deserialize(raw: String?): UserFinanceSettings =
+        SharedUserFinanceSettingsCodec.deserialize(raw).toEntity()
 }
 
 /**
