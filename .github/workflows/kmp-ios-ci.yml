@@ -42,14 +42,15 @@ jobs:
         run: ./gradlew :shared:assembleWhimSafeCoreDebugXCFramework --stacktrace
       - name: Verify XCFramework artifact exists
         run: ls -la shared/build/XCFrameworks/debug/WhimSafeCore.xcframework
-      - name: Generate Xcode project with XcodeGen & build iOS Simulator
+      - name: Generate Xcode project with XcodeGen & build iOS Simulator (arm64)
         run: |
           brew install xcodegen
           cd iosApp && xcodegen generate
-          xcodebuild -project WhimSafe.xcodeproj -scheme WhimSafe -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project WhimSafe.xcodeproj -scheme WhimSafe -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
       - name: Package Simulator .app for Appetize.io
         run: |
           cd iosApp/build/Build/Products/Debug-iphonesimulator
+          file WhimSafe.app/WhimSafe
           zip -r ../../../../WhimSafe-iOS-Simulator.zip WhimSafe.app
       - name: Upload WhimSafe-iOS-Simulator-App artifact
         uses: actions/upload-artifact@v4

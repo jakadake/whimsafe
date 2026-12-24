@@ -44,13 +44,13 @@ public final class ApplePlatformCryptoBridge: NSObject, PlatformCryptoDelegate {
         let saltData = salt.toData()
         var derived = [UInt8](repeating: 0, count: Int(keyLengthBytes))
 
-        let status = passwordBytes.withUnsafeBufferPointer { pwPtr in
+        let status = passwordBytes.withUnsafeBytes { pwRaw in
             saltData.withUnsafeBytes { saltPtr in
                 derived.withUnsafeMutableBufferPointer { outPtr in
                     CCKeyDerivationPBKDF(
                         CCPBKDFAlgorithm(kCCPBKDF2),
-                        pwPtr.baseAddress?.assumingMemoryBound(to: Int8.self),
-                        pwPtr.count,
+                        pwRaw.bindMemory(to: Int8.self).baseAddress,
+                        passwordBytes.count,
                         saltPtr.bindMemory(to: UInt8.self).baseAddress,
                         saltData.count,
                         CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256),
@@ -92,9 +92,9 @@ public final class ApplePlatformCryptoBridge: NSObject, PlatformCryptoDelegate {
         iv: KotlinByteArray,
         ciphertextWithTag: KotlinByteArray,
         aad: KotlinByteArray
-    ) -> KotlinByteArray {
+    ) -> KotlinByteArray? {
         let combined = ciphertextWithTag.toData()
-        precondition(combined.count >= 16, "AES-GCM ciphertext missing 16-byte authentication tag.")
+        guard combined.count >= 16 else { return nil }
         let cipher = combined.prefix(combined.count - 16)
         let tag = combined.suffix(16)
         do {
@@ -104,13 +104,8 @@ public final class ApplePlatformCryptoBridge: NSObject, PlatformCryptoDelegate {
             let opened = try AES.GCM.open(box, using: symKey, authenticating: aad.toData())
             return opened.toKotlinByteArray()
         } catch {
-            // Propagate auth failure back to KMP VaultBackupCrypto (mapped to VaultSecurityException)
-            NSException(
-                name: NSExceptionName("WhimSafeCryptoException"),
-                reason: "AES-GCM authentication failed: \(error.localizedDescription)",
-                userInfo: nil
-            ).raise()
-            return KotlinByteArray(size: 0)
+            // Return nil so Kotlin PlatformCrypto.ios.kt throws IllegalStateException -> VaultSecurityException cleanly
+            return nil
         }
     }
 
@@ -153,7 +148,11 @@ public final class ApplePlatformCryptoBridge: NSObject, PlatformCryptoDelegate {
         var buffer = [UInt8](repeating: 0, count: chunkSize)
 
         input.withUnsafeBytes { rawIn in
-            stream.next_in = UnsafeMutablePointer(mutating: rawIn.bindMemory(to: Bytef.self).baseAddress)
+            if let base = rawIn.bindMemory(to: Bytef.self).baseAddress {
+                stream.next_in = UnsafeMutablePointer(mutating: base)
+            } else {
+                stream.next_in = nil
+            }
             stream.avail_in = uInt(input.count)
 
             repeat {
@@ -170,8 +169,9 @@ public final class ApplePlatformCryptoBridge: NSObject, PlatformCryptoDelegate {
         return output.toKotlinByteArray()
     }
 
-    public func gzipDecompress(compressed: KotlinByteArray, maxBytes: Int32) -> KotlinByteArray {
+    public func gzipDecompress(compressed: KotlinByteArray, maxBytes: Int32) -> KotlinByteArray? {
         let input = compressed.toData()
+        guard !input.isEmpty, maxBytes >= 0 else { return nil }
         var stream = z_stream()
         let initStatus = inflateInit2_(
             &stream,
@@ -179,16 +179,21 @@ public final class ApplePlatformCryptoBridge: NSObject, PlatformCryptoDelegate {
             ZLIB_VERSION,
             Int32(MemoryLayout<z_stream>.size)
         )
-        precondition(initStatus == Z_OK, "zlib inflateInit2_ failed: \(initStatus)")
+        guard initStatus == Z_OK else { return nil }
         defer { inflateEnd(&stream) }
 
         var output = Data()
         let chunkSize = 16_384
         var buffer = [UInt8](repeating: 0, count: chunkSize)
         var status: Int32 = Z_OK
+        var exceededLimit = false
 
         input.withUnsafeBytes { rawIn in
-            stream.next_in = UnsafeMutablePointer(mutating: rawIn.bindMemory(to: Bytef.self).baseAddress)
+            if let base = rawIn.bindMemory(to: Bytef.self).baseAddress {
+                stream.next_in = UnsafeMutablePointer(mutating: base)
+            } else {
+                stream.next_in = nil
+            }
             stream.avail_in = uInt(input.count)
 
             while status == Z_OK {
@@ -199,16 +204,13 @@ public final class ApplePlatformCryptoBridge: NSObject, PlatformCryptoDelegate {
                     return chunkSize - Int(stream.avail_out)
                 }
                 if output.count + produced > Int(maxBytes) {
-                    NSException(
-                        name: NSExceptionName("WhimSafeZipLimitException"),
-                        reason: "Decompressed payload exceeds \(maxBytes) byte limit.",
-                        userInfo: nil
-                    ).raise()
+                    exceededLimit = true
+                    break
                 }
                 if produced > 0 { output.append(contentsOf: buffer.prefix(produced)) }
             }
         }
-        precondition(status == Z_STREAM_END, "zlib inflate failed with status \(status)")
+        guard !exceededLimit, status == Z_STREAM_END else { return nil }
         return output.toKotlinByteArray()
     }
 }

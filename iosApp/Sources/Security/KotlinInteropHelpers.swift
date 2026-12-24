@@ -29,14 +29,11 @@ internal extension Data {
 
 internal extension KotlinCharArray {
     func toString() -> String {
-        var scalars = String.UnicodeScalarView()
-        scalars.reserveCapacity(Int(size))
+        var units = [UInt16](repeating: 0, count: Int(size))
         for i in 0..<size {
-            if let scalar = UnicodeScalar(Int(get(index: i))) {
-                scalars.append(scalar)
-            }
+            units[Int(i)] = get(index: i)
         }
-        return String(scalars)
+        return String(utf16CodeUnits: units, count: units.count)
     }
 }
 

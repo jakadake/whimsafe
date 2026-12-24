@@ -13,7 +13,6 @@ targets:
     platform: iOS
     sources:
       - path: Sources
-    resources:
       - path: Resources/Info.plist
         buildPhase: none
     settings:
@@ -22,6 +21,7 @@ targets:
       GENERATE_INFOPLIST_FILE: NO
       TARGETED_DEVICE_FAMILY: "1"
       ENABLE_BITCODE: NO
+      "EXCLUDED_ARCHS[sdk=iphonesimulator*]": "x86_64"
       OTHER_LDFLAGS:
         - "-lz"
     dependencies:

@@ -159,6 +159,7 @@ private struct VerdictCard: View {
         case .safeYes: return WhimSafeTheme.electricCyan
         case .cautionTight: return WhimSafeTheme.amberCaution
         case .waitNo: return WhimSafeTheme.coralDanger
+        default: return WhimSafeTheme.mutedSlate
         }
     }
 
@@ -167,6 +168,7 @@ private struct VerdictCard: View {
         case .safeYes: return WhimSafeTheme.iceCyanContainer
         case .cautionTight: return WhimSafeTheme.amberContainer
         case .waitNo: return WhimSafeTheme.coralContainer
+        default: return WhimSafeTheme.brushedSilverSurface
         }
     }
 

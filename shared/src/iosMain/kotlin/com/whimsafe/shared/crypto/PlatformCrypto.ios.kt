@@ -27,17 +27,20 @@ interface PlatformCryptoDelegate {
         aad: ByteArray
     ): ByteArray
 
+    /** Returns decrypted bytes, or `null` if AES-GCM authentication/integrity verification fails. */
     fun aesGcmDecrypt(
         key: ByteArray,
         iv: ByteArray,
         ciphertextWithTag: ByteArray,
         aad: ByteArray
-    ): ByteArray
+    ): ByteArray?
 
     fun randomBytes(length: Int): ByteArray
     fun constantTimeEquals(a: ByteArray, b: ByteArray): Boolean
     fun gzipCompress(data: ByteArray): ByteArray
-    fun gzipDecompress(compressed: ByteArray, maxBytes: Int): ByteArray
+
+    /** Returns decompressed bytes, or `null` if input is corrupt or exceeds [maxBytes]. */
+    fun gzipDecompress(compressed: ByteArray, maxBytes: Int): ByteArray?
 }
 
 actual object PlatformCrypto {
@@ -78,10 +81,12 @@ actual object PlatformCrypto {
         ciphertextWithTag: ByteArray,
         aad: ByteArray
     ): ByteArray = requireDelegate().aesGcmDecrypt(key, iv, ciphertextWithTag, aad)
+        ?: throw IllegalStateException("AES-GCM authentication failed.")
 
     actual fun randomBytes(length: Int): ByteArray = requireDelegate().randomBytes(length)
     actual fun constantTimeEquals(a: ByteArray, b: ByteArray): Boolean = requireDelegate().constantTimeEquals(a, b)
     actual fun gzipCompress(data: ByteArray): ByteArray = requireDelegate().gzipCompress(data)
     actual fun gzipDecompress(compressed: ByteArray, maxBytes: Int): ByteArray =
         requireDelegate().gzipDecompress(compressed, maxBytes)
+            ?: throw IllegalArgumentException("GZIP decompression failed or exceeded $maxBytes byte limit.")
 }

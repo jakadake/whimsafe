@@ -165,6 +165,10 @@ public final class WhimSafeAppState: ObservableObject {
         case .replaceAll:
             applySnapshot(incoming)
             lastVaultMessage = "Replaced vault (\(incoming.totalRecordCount) records)."
+        default:
+            let plan = previewMerge(incoming: incoming, policy: policy)
+            applySnapshot(plan.mergedSnapshot)
+            lastVaultMessage = "Merged vault: \(plan.summaryLine())"
         }
     }
 
