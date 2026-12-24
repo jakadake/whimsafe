@@ -159,7 +159,9 @@ abstract class WhimSafeDatabase : RoomDatabase() {
             System.loadLibrary("sqlcipher")
             val vault = com.whimsafe.app.security.KeystoreVault(appContext)
             val passphrase = vault.getOrCreateDatabasePassphrase()
-            val factory = net.zetetic.database.sqlcipher.SupportOpenHelperFactory(passphrase)
+            // Pass an independent copy because SupportOpenHelperFactory opens SQLCipher lazily on first query
+            // (and clears its own copy internally via clearPassphrase=true), while we immediately zero our local buffer.
+            val factory = net.zetetic.database.sqlcipher.SupportOpenHelperFactory(passphrase.copyOf())
             return try {
                 Room.databaseBuilder(
                     appContext,
@@ -171,13 +173,14 @@ abstract class WhimSafeDatabase : RoomDatabase() {
                     .addCallback(object : RoomDatabase.Callback() {
                         override fun onOpen(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                             super.onOpen(db)
-                            // Overwrite freed pages with zeroes so deleted records are unrecoverable
-                            db.execSQL("PRAGMA secure_delete = ON;")
+                            // Overwrite freed pages with zeroes so deleted records are unrecoverable.
+                            // SQLCipher 4.20.0 returns a cursor row for PRAGMA secure_delete, so use query().use instead of execSQL().
+                            db.query("PRAGMA secure_delete = ON;").use { it.moveToFirst() }
                         }
                     })
                     .build()
             } finally {
-                // Zero plaintext key bytes in heap immediately after initializing helper factory
+                // Zero our local plaintext key copy immediately
                 java.util.Arrays.fill(passphrase, 0.toByte())
             }
         }

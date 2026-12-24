@@ -2,11 +2,11 @@
 
 package com.whimsafe.app.security
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import android.security.keystore.StrongBoxUnavailableException
 import java.io.File
 import java.security.KeyStore
 import java.security.SecureRandom
@@ -77,14 +77,19 @@ class KeystoreVault(private val context: Context) {
         val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
         keyStore.getKey(MASTER_KEY_ALIAS, null)?.let { return it as SecretKey }
 
-        return try {
-            generateKey(useStrongBox = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
-        } catch (_: StrongBoxUnavailableException) {
-            generateKey(useStrongBox = false)
+        val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val deviceSecure = keyguard?.isDeviceSecure == true
+
+        // 1. Secured physical devices (e.g. Pixel 10 Pro XL): StrongBox + UnlockedDeviceRequired -> TEE + UnlockedDeviceRequired
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && deviceSecure) {
+            runCatching { return generateKey(useStrongBox = true, requireUnlocked = true) }
+            runCatching { return generateKey(useStrongBox = false, requireUnlocked = true) }
         }
+        // 2. Unsecured emulators / fallback: TEE/AndroidKeyStore non-exportable AES-256-GCM without requiring lockscreen PIN
+        return generateKey(useStrongBox = false, requireUnlocked = false)
     }
 
-    private fun generateKey(useStrongBox: Boolean): SecretKey {
+    private fun generateKey(useStrongBox: Boolean, requireUnlocked: Boolean): SecretKey {
         val builder = KeyGenParameterSpec.Builder(
             MASTER_KEY_ALIAS,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
@@ -95,7 +100,7 @@ class KeystoreVault(private val context: Context) {
             .setRandomizedEncryptionRequired(true)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            builder.setUnlockedDeviceRequired(true)
+            if (requireUnlocked) builder.setUnlockedDeviceRequired(true)
             if (useStrongBox) builder.setIsStrongBoxBacked(true)
         }
 

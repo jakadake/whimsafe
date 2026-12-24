@@ -11,7 +11,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.whimsafe.app.data.remote.AuthProvider
 import com.whimsafe.app.data.remote.AuthResult
 import com.whimsafe.app.data.remote.AuthSession
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Arrays
@@ -70,7 +72,7 @@ object PasswordHasher {
 
     /**
      * Runs an immediate auto-verification sweep as the user types, checking complexity,
-     * common weak patterns, username overlap, and confirmation match without form submission.
+     * common weak patterns (non-blocking NIST advisory), username overlap, and confirmation match.
      */
     fun evaluateLive(
         password: CharArray,
@@ -179,6 +181,10 @@ object PasswordHasher {
     }
 }
 
+/**
+ * Local encrypted authentication provider running all 210k PBKDF2 hashing and Tink AEAD I/O
+ * strictly off `Dispatchers.Main` to guarantee zero UI freezes or ANRs.
+ */
 class LocalAuthService(context: Context) : AuthProvider {
 
     private val appContext = context.applicationContext
@@ -194,18 +200,18 @@ class LocalAuthService(context: Context) : AuthProvider {
         val LOCKOUT_UNTIL_MS = longPreferencesKey("auth_lockout_until_ms")
     }
 
-    override suspend fun hasRegisteredAccount(): Boolean {
+    override suspend fun hasRegisteredAccount(): Boolean = withContext(Dispatchers.IO) {
         val prefs = appContext.authStore.data.first()
-        return !prefs[Keys.HASH_ENC].isNullOrBlank() && !prefs[Keys.USERNAME_ENC].isNullOrBlank()
+        !prefs[Keys.HASH_ENC].isNullOrBlank() && !prefs[Keys.USERNAME_ENC].isNullOrBlank()
     }
 
-    override suspend fun register(username: String, passwordChars: CharArray): AuthResult {
-        return try {
+    override suspend fun register(username: String, passwordChars: CharArray): AuthResult = withContext(Dispatchers.Default) {
+        try {
             val normalizedUser = username.trim().lowercase()
             if (normalizedUser.length < 3) {
-                return AuthResult.Error("Username or email must be at least 3 characters.")
+                return@withContext AuthResult.Error("Username or email must be at least 3 characters.")
             }
-            PasswordHasher.validatePasswordPolicy(passwordChars)?.let { return AuthResult.Error(it) }
+            PasswordHasher.validatePasswordPolicy(passwordChars)?.let { return@withContext AuthResult.Error(it) }
 
             val salt = PasswordHasher.generateSalt()
             val hash = PasswordHasher.hashPassword(passwordChars, salt)
@@ -215,28 +221,30 @@ class LocalAuthService(context: Context) : AuthProvider {
             val hashB64 = Base64.getEncoder().encodeToString(hash)
             Arrays.fill(hash, 0.toByte())
 
-            appContext.authStore.edit { prefs ->
-                prefs[Keys.USER_ID] = userId
-                prefs[Keys.USERNAME_ENC] = cipher.encryptString(normalizedUser)
-                prefs[Keys.SALT_B64] = saltB64
-                prefs[Keys.HASH_ENC] = cipher.encryptString(hashB64)
-                prefs[Keys.FAILED_ATTEMPTS] = 0
-                prefs[Keys.LOCKOUT_UNTIL_MS] = 0L
+            withContext(Dispatchers.IO) {
+                appContext.authStore.edit { prefs ->
+                    prefs[Keys.USER_ID] = userId
+                    prefs[Keys.USERNAME_ENC] = cipher.encryptString(normalizedUser)
+                    prefs[Keys.SALT_B64] = saltB64
+                    prefs[Keys.HASH_ENC] = cipher.encryptString(hashB64)
+                    prefs[Keys.FAILED_ATTEMPTS] = 0
+                    prefs[Keys.LOCKOUT_UNTIL_MS] = 0L
+                }
             }
 
             AuthResult.Success(AuthSession(userId = userId, username = normalizedUser, isOfflineLocal = true))
         } finally {
-            Arrays.fill(passwordChars, ' ')
+            Arrays.fill(passwordChars, '\u0000')
         }
     }
 
-    override suspend fun login(username: String, passwordChars: CharArray): AuthResult {
-        return try {
-            val prefs = appContext.authStore.data.first()
+    override suspend fun login(username: String, passwordChars: CharArray): AuthResult = withContext(Dispatchers.Default) {
+        try {
+            val prefs = withContext(Dispatchers.IO) { appContext.authStore.data.first() }
             val now = System.currentTimeMillis()
             val lockoutUntil = prefs[Keys.LOCKOUT_UNTIL_MS] ?: 0L
             if (lockoutUntil > now) {
-                return AuthResult.LockedOut(((lockoutUntil - now) / 1000L).coerceAtLeast(1L))
+                return@withContext AuthResult.LockedOut(((lockoutUntil - now) / 1000L).coerceAtLeast(1L))
             }
 
             val storedUser = prefs[Keys.USERNAME_ENC]?.let { cipher.decryptString(it) }
@@ -245,7 +253,7 @@ class LocalAuthService(context: Context) : AuthProvider {
             val userId = prefs[Keys.USER_ID] ?: "local_user"
 
             if (storedUser == null || saltB64 == null || storedHashB64 == null) {
-                return AuthResult.Error("No local account found. Complete initial setup first.")
+                return@withContext AuthResult.Error("No local account found. Complete initial setup first.")
             }
 
             val salt = Base64.getDecoder().decode(saltB64)
@@ -255,17 +263,21 @@ class LocalAuthService(context: Context) : AuthProvider {
             Arrays.fill(expectedHash, 0.toByte())
 
             if (userMatches && passMatches) {
-                appContext.authStore.edit {
-                    it[Keys.FAILED_ATTEMPTS] = 0
-                    it[Keys.LOCKOUT_UNTIL_MS] = 0L
+                withContext(Dispatchers.IO) {
+                    appContext.authStore.edit {
+                        it[Keys.FAILED_ATTEMPTS] = 0
+                        it[Keys.LOCKOUT_UNTIL_MS] = 0L
+                    }
                 }
                 AuthResult.Success(AuthSession(userId = userId, username = storedUser, isOfflineLocal = true))
             } else {
                 val attempts = (prefs[Keys.FAILED_ATTEMPTS] ?: 0) + 1
                 val locked = attempts >= PasswordHasher.MAX_FAILED_ATTEMPTS
-                appContext.authStore.edit {
-                    it[Keys.FAILED_ATTEMPTS] = if (locked) 0 else attempts
-                    if (locked) it[Keys.LOCKOUT_UNTIL_MS] = now + PasswordHasher.LOCKOUT_DURATION_MS
+                withContext(Dispatchers.IO) {
+                    appContext.authStore.edit {
+                        it[Keys.FAILED_ATTEMPTS] = if (locked) 0 else attempts
+                        if (locked) it[Keys.LOCKOUT_UNTIL_MS] = now + PasswordHasher.LOCKOUT_DURATION_MS
+                    }
                 }
                 if (locked) {
                     AuthResult.LockedOut(PasswordHasher.LOCKOUT_DURATION_MS / 1000L)
@@ -274,7 +286,7 @@ class LocalAuthService(context: Context) : AuthProvider {
                 }
             }
         } finally {
-            Arrays.fill(passwordChars, ' ')
+            Arrays.fill(passwordChars, '\u0000')
         }
     }
 

@@ -86,6 +86,8 @@ import java.io.File
  */
 @Composable
 fun InitialSetupDialog(
+    isSubmitting: Boolean = false,
+    submitError: String? = null,
     onBackToWelcome: (() -> Unit)? = null,
     onCompleteSetup: (InitialSetupState) -> Unit
 ) {
@@ -241,6 +243,31 @@ fun InitialSetupDialog(
                                         "Date entry/display is automatically set to ${regionalProfile.dateOrder.patternLabel} with ${regionalProfile.minPasswordLength}+ character complex vault passwords and ${regionalProfile.autoLockTimeoutSeconds}s idle auto-lock."
                                 )
                             }
+                        }
+
+                        // 1-Tap Alpha Testing Auto-Fill Profile button (generates valid regional DOB & strong password)
+                        OutlinedButton(
+                            onClick = {
+                                val sampleIso = "1992-04-15"
+                                dobDigits = RegionalDateFormatter.isoToRawDigits(sampleIso, regionalProfile.dateOrder)
+                                setupState = setupState.copy(
+                                    profile = p.copy(
+                                        fullName = "Jordan Taylor",
+                                        usernameOrEmail = "tester@whimsafe.local",
+                                        password = "Maple!River#2026",
+                                        confirmPassword = "Maple!River#2026",
+                                        dateOfBirthIso = sampleIso,
+                                        streetAddress = "742 Evergreen Terrace",
+                                        city = "Maplewood",
+                                        stateRegion = if (regionalProfile.countryCode == "US") "MN" else regionalProfile.stateRegionExample.removePrefix("e.g. "),
+                                        postalCode = if (regionalProfile.countryCode == "US") "55109" else regionalProfile.postalCodeExample.removePrefix("e.g. ")
+                                    ),
+                                    validationError = null
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Auto-Fill Test Profile (Alpha Testing)")
                         }
 
                         OutlinedTextField(
@@ -644,15 +671,24 @@ fun InitialSetupDialog(
                 setupState.validationError?.let { err ->
                     Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
                 }
+                submitError?.let { err ->
+                    Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+                }
+                if (isSubmitting) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
 
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     if (setupState.step != SetupStep.ACCOUNT_AND_PROFILE) {
-                        OutlinedButton(onClick = { setupState = InitialSetupStateMachine.previousStep(setupState) }) {
+                        OutlinedButton(
+                            onClick = { setupState = InitialSetupStateMachine.previousStep(setupState) },
+                            enabled = !isSubmitting
+                        ) {
                             Text("Back")
                         }
                     } else if (onBackToWelcome != null) {
-                        OutlinedButton(onClick = onBackToWelcome) {
+                        OutlinedButton(onClick = onBackToWelcome, enabled = !isSubmitting) {
                             Text("Back")
                         }
                     } else {
@@ -661,13 +697,16 @@ fun InitialSetupDialog(
                     if (setupState.step != SetupStep.REVIEW_AND_FINISH) {
                         Button(
                             onClick = { setupState = InitialSetupStateMachine.nextStep(setupState) },
-                            enabled = setupState.step != SetupStep.ACCOUNT_AND_PROFILE || liveStep1Error == null
+                            enabled = !isSubmitting && (setupState.step != SetupStep.ACCOUNT_AND_PROFILE || liveStep1Error == null)
                         ) {
                             Text("Continue")
                         }
                     } else {
-                        Button(onClick = { onCompleteSetup(setupState) }) {
-                            Text("Encrypt & Finish Setup")
+                        Button(
+                            onClick = { onCompleteSetup(setupState) },
+                            enabled = !isSubmitting
+                        ) {
+                            Text(if (isSubmitting) "Encrypting Vault..." else "Encrypt & Finish Setup")
                         }
                     }
                 }

@@ -72,3 +72,4 @@
 | Drawable Resource | File Path | Format & Aspect | Surface | Human Artist Paint-Over Direction |
 | :--- | :--- | :--- | :--- | :--- |
 | `R.drawable.whimsafe_welcome_hero` | `app/src/main/res/drawable-nodpi/whimsafe_welcome_hero.png` | PNG (`4:3`, zero baked text) | `WelcomeSplashScreen` Hero (`236dp` rounded card on `#0B1D3A`) | Minimalist sculpted metallic silver (`#CBD5E1`) geometric vault-shield emblem floating serenely over soft electric cyan (`#22D3EE`) protective light rings on a deep midnight blue (`#0B1D3A`) backdrop. Zero text or UI chrome. |
+| `@mipmap/ic_launcher` & `@mipmap/ic_launcher_round` | `app/src/main/res/mipmap-{mdpi..xxxhdpi,anydpi-v26}/ic_launcher*` | Adaptive Icon (`108dp` fg + `#0B1D3A` bg) & Legacy PNGs | Android Home Screen / App Drawer / Recents | Centered metallic silver WhimSafe shield emblem with subtle cyan glow inside adaptive icon safe zone on solid Deep Blue (`#0B1D3A`) background. |

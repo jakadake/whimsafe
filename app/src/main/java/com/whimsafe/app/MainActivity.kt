@@ -53,7 +53,9 @@ import com.whimsafe.app.ui.screens.InitialSetupDialog
 import com.whimsafe.app.ui.screens.WelcomeSplashScreen
 import com.whimsafe.app.ui.theme.WhimSafeTheme
 import com.whimsafe.app.ui.viewmodel.WhimSafeViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : FragmentActivity() {
 
@@ -77,6 +79,9 @@ class MainActivity : FragmentActivity() {
                 val scope = rememberCoroutineScope()
                 var needsInitialSetup by remember { mutableStateOf<Boolean?>(null) }
                 var hasDismissedWelcomeSplash by remember { mutableStateOf(false) }
+                var isEncryptingSetup by remember { mutableStateOf(false) }
+                var setupSubmitError by remember { mutableStateOf<String?>(null) }
+                var isSigningIn by remember { mutableStateOf(false) }
                 var loginUser by remember { mutableStateOf("") }
                 var loginPass by remember { mutableStateOf("") }
                 var showLoginPass by remember { mutableStateOf(false) }
@@ -95,61 +100,94 @@ class MainActivity : FragmentActivity() {
 
                     needsInitialSetup == true -> {
                         InitialSetupDialog(
+                            isSubmitting = isEncryptingSetup,
+                            submitError = setupSubmitError,
                             onBackToWelcome = { hasDismissedWelcomeSplash = false },
                             onCompleteSetup = { setup ->
+                                if (isEncryptingSetup) return@InitialSetupDialog
+                                isEncryptingSetup = true
+                                setupSubmitError = null
                                 scope.launch {
-                                    val reg = app.authProvider.register(
-                                        setup.profile.usernameOrEmail,
-                                        setup.profile.password.toCharArray()
-                                    )
-                                    if (reg is AuthResult.Success) {
-                                        app.repository.saveUserProfile(
-                                            UserProfileEntity(
-                                                userId = reg.session.userId,
-                                                fullName = setup.profile.fullName.trim(),
-                                                usernameOrEmail = reg.session.username,
-                                                dateOfBirthIso = setup.profile.dateOfBirthIso.trim(),
-                                                streetAddress = setup.profile.streetAddress.trim(),
-                                                city = setup.profile.city.trim(),
-                                                stateRegion = setup.profile.stateRegion.trim(),
-                                                postalCode = setup.profile.postalCode.trim(),
-                                                country = setup.profile.country.trim(),
-                                                photoLocalPath = setup.profile.photoLocalPath,
-                                                setupCompleted = true
+                                    val outcome = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            val reg = app.authProvider.register(
+                                                setup.profile.usernameOrEmail,
+                                                setup.profile.password.toCharArray()
                                             )
-                                        )
-                                        app.repository.addOrUpdateAccount(
-                                                AccountEntity(
-                                                    name = setup.startingCheckingName,
-                                                    institution = setup.startingCheckingBank,
-                                                    type = AccountType.CHECKING,
-                                                    balanceCents = setup.startingCheckingBalanceCents
-                                                )
-                                            )
-                                        setup.importedBills.forEach { b ->
-                                            app.repository.addBill(RecurringBillEntity(name = b.name, amountCents = b.amountCents, dueDayOfMonth = b.dueDay, accountId = 1L))
+                                            when (reg) {
+                                                is AuthResult.Success -> {
+                                                    app.repository.saveUserProfile(
+                                                        UserProfileEntity(
+                                                            userId = reg.session.userId,
+                                                            fullName = setup.profile.fullName.trim(),
+                                                            usernameOrEmail = reg.session.username,
+                                                            dateOfBirthIso = setup.profile.dateOfBirthIso.trim(),
+                                                            streetAddress = setup.profile.streetAddress.trim(),
+                                                            city = setup.profile.city.trim(),
+                                                            stateRegion = setup.profile.stateRegion.trim(),
+                                                            postalCode = setup.profile.postalCode.trim(),
+                                                            country = setup.profile.country.trim(),
+                                                            photoLocalPath = setup.profile.photoLocalPath,
+                                                            setupCompleted = true
+                                                        )
+                                                    )
+                                                    app.repository.addOrUpdateAccount(
+                                                        AccountEntity(
+                                                            name = setup.startingCheckingName,
+                                                            institution = setup.startingCheckingBank,
+                                                            type = AccountType.CHECKING,
+                                                            balanceCents = setup.startingCheckingBalanceCents
+                                                        )
+                                                    )
+                                                    setup.importedBills.forEach { b ->
+                                                        app.repository.addBill(
+                                                            RecurringBillEntity(
+                                                                name = b.name,
+                                                                amountCents = b.amountCents,
+                                                                dueDayOfMonth = b.dueDay,
+                                                                accountId = 1L
+                                                            )
+                                                        )
+                                                    }
+                                                    if (setup.importedTransactions.isNotEmpty()) {
+                                                        app.repository.importTransactions(setup.importedTransactions)
+                                                    }
+                                                    app.repository.updateSettings {
+                                                        it.copy(
+                                                            monthlyNetIncomeCents = setup.monthlyNetIncomeCents,
+                                                            daysUntilNextPayday = setup.daysUntilNextPayday,
+                                                            safetyCushionCents = setup.safetyCushionCents
+                                                        )
+                                                    }
+                                                    val plan = LocalFinancialAnalyzer.generateBudget(
+                                                        setup.monthlyNetIncomeCents,
+                                                        setup.importedBills.map {
+                                                            RecurringBillEntity(
+                                                                name = it.name,
+                                                                amountCents = it.amountCents,
+                                                                dueDayOfMonth = it.dueDay,
+                                                                accountId = 1L
+                                                            )
+                                                        },
+                                                        emptyList(),
+                                                        setup.budgetStrategy
+                                                    )
+                                                    app.repository.replaceBudgets(plan.categories)
+                                                    null
+                                                }
+                                                is AuthResult.Error -> reg.message
+                                                else -> "Unable to initialize encrypted vault."
+                                            }
                                         }
-                                        if (setup.importedTransactions.isNotEmpty()) {
-                                            app.repository.importTransactions(setup.importedTransactions)
-                                        }
-                                        app.repository.updateSettings {
-                                            it.copy(
-                                                monthlyNetIncomeCents = setup.monthlyNetIncomeCents,
-                                                daysUntilNextPayday = setup.daysUntilNextPayday,
-                                                safetyCushionCents = setup.safetyCushionCents
-                                            )
-                                        }
-                                        val plan = LocalFinancialAnalyzer.generateBudget(
-                                            setup.monthlyNetIncomeCents,
-                                            setup.importedBills.map { RecurringBillEntity(name = it.name, amountCents = it.amountCents, dueDayOfMonth = it.dueDay, accountId = 1L) },
-                                            emptyList(),
-                                            setup.budgetStrategy
-                                        )
-                                        app.repository.replaceBudgets(plan.categories)
+                                    }
+                                    isEncryptingSetup = false
+                                    if (outcome.isSuccess && outcome.getOrNull() == null) {
                                         needsInitialSetup = false
                                         isVaultUnlocked = true
-                                    } else if (reg is AuthResult.Error) {
-                                        lockErrorMessage = reg.message
+                                    } else {
+                                        setupSubmitError = outcome.getOrNull()
+                                            ?: outcome.exceptionOrNull()?.let { "${it.javaClass.simpleName}: ${it.message}" }
+                                            ?: "Vault encryption failed."
                                     }
                                 }
                             }
@@ -212,8 +250,15 @@ class MainActivity : FragmentActivity() {
                                 Spacer(modifier = Modifier.height(14.dp))
                                 Button(
                                     onClick = {
+                                        if (isSigningIn) return@Button
+                                        isSigningIn = true
+                                        lockErrorMessage = null
                                         scope.launch {
-                                            when (val res = app.authProvider.login(loginUser, loginPass.toCharArray())) {
+                                            val res = withContext(Dispatchers.Default) {
+                                                app.authProvider.login(loginUser, loginPass.toCharArray())
+                                            }
+                                            isSigningIn = false
+                                            when (res) {
                                                 is AuthResult.Success -> {
                                                     loginPass = ""
                                                     lockErrorMessage = null
@@ -225,8 +270,9 @@ class MainActivity : FragmentActivity() {
                                             }
                                         }
                                     },
+                                    enabled = !isSigningIn && loginUser.isNotBlank() && loginPass.isNotBlank(),
                                     modifier = Modifier.fillMaxWidth()
-                                ) { Text("Sign In") }
+                                ) { Text(if (isSigningIn) "Verifying Vault Key..." else "Sign In") }
                                 Spacer(modifier = Modifier.height(8.dp))
                                 if (requiresDeviceLockSetup) {
                                     OutlinedButton(
