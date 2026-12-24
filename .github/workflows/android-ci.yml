@@ -1,34 +1,42 @@
 # Copyright (c) 2026 Jacob Haapoja. Created 2026-12-03. All rights reserved.
-name: Android Unit Tests & Lint
+name: Android Unit Tests, Lint & Security Gate
 
 on:
   push:
-    branches: [ "main", "develop" ]
+    branches: [ "main", "develop", "v*-alpha*" ]
   pull_request:
     branches: [ "main" ]
 
 jobs:
-  test:
+  test-and-lint:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up Temurin JDK 21
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
+          java-version: '21'
           distribution: 'temurin'
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run JVM Unit Tests
-        run: gradle testDebugUnitTest --stacktrace
+      - name: Verify Zero-Internet Manifest Hardening
+        run: |
+          grep -q 'android.permission.INTERNET.*tools:node="remove"' app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.ACCESS_NETWORK_STATE.*tools:node="remove"' app/src/main/AndroidManifest.xml
 
-      - name: Upload Test Report
+      - name: Run Full Unit Test Battery, Diagnostic Report & Android Lint
+        run: ./gradlew testDebugUnitTest generateDiagnosticTestReport lintDebug --stacktrace
+
+      - name: Upload JUnit & Lint Reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: unit-test-reports
-          path: app/build/reports/tests/testDebugUnitTest/
+          name: whimsafe-ci-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/reports/lint-results-debug.html
+            docs/qa/WhimSafe-Diagnostic-Benchmark-Report.md

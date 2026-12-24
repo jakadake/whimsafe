@@ -1,94 +1,88 @@
 <!-- Copyright (c) 2026 Jacob Haapoja. Created 2026-12-03. All rights reserved. -->
 # WhimSafe — Local-First, Encrypted Android Personal Finance & Impulse-Buy Guard
 
-![Platform](https://img.shields.io/badge/Platform-Android%20(API%2026%2B)-0D9488?style=flat-square)
-![Language](https://img.shields.io/badge/Kotlin-2.1.0-7F52FF?style=flat-square)
+![Release](https://img.shields.io/badge/Release-v3.0.0--alpha3-22D3EE?style=flat-square)
+![Platform](https://img.shields.io/badge/Platform-Android%20(API%2026%2B)-0B1D3A?style=flat-square)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.3.21-7F52FF?style=flat-square)
+![JDK](https://img.shields.io/badge/JDK-21%20LTS-ED8B00?style=flat-square)
 ![UI](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square)
-![Encryption](https://img.shields.io/badge/Encryption-SQLCipher%20AES--256%20%2B%20Tink-059669?style=flat-square)
-![AI](https://img.shields.io/badge/AI-100%25%20On--Device%20%2B%20Anonymized-10B981?style=flat-square)
+![Encryption](https://img.shields.io/badge/Vault-SQLCipher%204.20%20%2B%20Tink%201.24-059669?style=flat-square)
+![Network](https://img.shields.io/badge/Internet%20Permission-ZERO%20(Offline--Only)-10B981?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-slate?style=flat-square)
 
-**WhimSafe** aggregates all your checking, savings, and credit accounts into an encrypted, local-first **Safe-to-Spend ("Whim Balance")** dashboard so you can tell at a glance whether you can afford an impulse purchase — and exactly which bank account to use — without rifling through multiple banking apps.
+**WhimSafe** (`v3.0.0-alpha3`) is a 100% local-first, hardware-encrypted Android personal finance and impulse-buy guard application. It aggregates your checking, savings, cash, and credit accounts into a real-time **Safe-to-Spend ("Whim Balance")** dashboard so you know instantly what you can spend guilt-free — and which account to use — while keeping bills, reserves, debt minimums, and savings goals untouchable.
 
-## Table of Contents
-- [Core Features](#core-features)
-- [Security, Encryption & Privacy Disclosures](#security-encryption--privacy-disclosures)
-- [Local-First AI Stack](#local-first-ai-stack)
-- [Project Structure](#project-structure)
-- [Quick Start](#quick-start)
-- [Running Unit Tests](#running-unit-tests)
-- [Documentation](#documentation)
+> **Zero Cloud / Zero Network Permission:** The Alpha Phase 3 release APK explicitly strips `INTERNET` and `ACCESS_NETWORK_STATE` (even from transitive AI SDKs) via `tools:node="remove"`, verified by `aapt2 dump permissions`.
 
-## Core Features
-- **Whim Balance Waterfall (Home)**: Real-time breakdown from Total Liquid Cash minus Account Reserves, Unpaid Bills, Minimum Debt Payments, Remaining Needs Budgets, and Safety Cushion.
-- **Instant Impulse Checker**: Type a price for an immediate `Safe` / `Tight Fit` / `Skip` verdict, exact recommended checking account, debt-interest opportunity cost, and 1-tap **Buy & Log** or **Skip & Save** streak tracking.
-- **Encrypted Account Aggregation & CSV Import**: Local SQLCipher-encrypted Room vault for Checking, Savings, Credit Cards, and Cash, RFC-4180 CSV/TSV bank statement parser (handling UTF-8 BOM, trailing-minus, and separate Debit/Credit columns), plus `OpenBankingConnectorStub` ready for Plaid Link / SimpleFIN.
-- **Budgets & Recurring Bills**: Category progress bars (`NEEDS`, `WANTS`, `SAVINGS`, `DEBT`) and bill checklists dynamically updating Safe-to-Spend.
-- **Debt & Payment Tracker**: Tracks APR, balances, due dates, payment logging, and an interactive **Avalanche vs. Snowball** payoff simulator with negative-amortization detection.
+---
 
-## Security, Encryption & Privacy Disclosures
-WhimSafe is engineered around **OWASP MASVS v2**, **NIST SP 800-57**, **PCI-DSS v4.0 data-minimization**, **GLBA Safeguards Rule**, and **GDPR/CCPA Privacy-by-Design** principles:
-- **Database Encryption at Rest**: All financial tables are stored in `whimsafe_encrypted.db` encrypted via **SQLCipher for Android 4.20.0 (AES-256)**; any legacy unencrypted `whimsafe.db` is deleted on startup.
-- **Hardware-Backed Key Management**: `KeystoreVault` generates a non-exportable **Android Keystore AES-256-GCM** master wrapping key (StrongBox HSM preferred, TEE fallback) to wrap a random 256-bit database key stored in `noBackupFilesDir`, zeroing plaintext key bytes in memory immediately after open.
-- **Encrypted Preferences**: Sensitive settings (income, safety cushion, model paths) are encrypted via **Google Tink 1.24.0 AEAD (`AES256_GCM`)** backed by Android Keystore.
-- **PII Redaction & Anonymization**: `DataAnonymizer` strips card PANs, SSNs, IBANs, account/routing numbers, emails, and phone numbers, and pseudonymizes bank/lender/account names using whole-word boundaries before any prompt enters an on-device LLM.
-- **Access Control & OS Hardening**: Enforces **AndroidX Biometric 1.1.0** (`BIOMETRIC_STRONG` or device PIN) with a 60-second background auto-relock, `FLAG_SECURE` screenshot/Recents protection, `android:allowBackup="false"`, HTTPS-only `network_security_config.xml`, and R8 `android.util.Log` stripping in release builds.
+## Key Capabilities (Alpha Phase 3 — `v3.0.0-alpha3`)
 
-> *Compliance Note:* Technical controls align with banking and government security frameworks, but formal regulatory certification (e.g., PCI-DSS RoC, SOC 2 Type II, or institution-specific pen-test sign-off) requires an independent audit of the final production deployment. See [docs/SECURITY_AND_COMPLIANCE.md](docs/SECURITY_AND_COMPLIANCE.md) for the full controls matrix.
+### Core Safe-to-Spend & Impulse Guard
+- **Collapsible Whim Balance Waterfall**: Real-time breakdown from Spendable Liquid Cash minus Account Reserves, Unpaid Bills, Minimum Debt Payments, Remaining Needs Budgets, Active Savings Goal Allocations, and Personal Safety Cushion.
+- **Quick-Amount Impulse Checker (`$10 / $25 / $50 / $100`)**: Instant `Safe` / `Tight Fit` / `Skip` verdict, recommended checking account, debt-interest opportunity cost, 1-tap **Buy & Log**, **4-Second Undo Snackbar**, and **Skip & Save** streak tracking.
+- **24-Hour Cool-Off Wishlist**: Park borderline impulse buys for 24 hours without deducting from Whim Balance, with live re-evaluation before buying.
+- **Top-Bar Privacy Mask**: One-tap session toggle masking all currency amounts (`••••`) in public.
+- **Auto-Countdown Days Until Payday**: Weekly, Biweekly, Semi-Monthly, or Monthly schedules with optional weekend-to-Friday ACH adjustment.
+- **One-Tap Monthly Cycle Reset**: Atomically resets monthly spend & bill/debt paid flags while preserving account balances, savings progress, and transaction history.
 
-## Local-First AI Stack
-All AI inference runs locally on-device with anonymized prompts:
-1. **Gemini Nano (Android AICore)** via `com.google.mlkit:genai-prompt:1.0.0-beta4`
-2. **MediaPipe Tasks GenAI** via `com.google.mediapipe:tasks-genai:0.10.35` (for sideloaded Gemma `.task` weights)
-3. **Local Fast Engine** (`LocalFinancialAnalyzer.kt`) — sub-10ms deterministic budget generator, statement leak/subscription detector, and finance Q&A.
+### Reconciliation, Budgets, Debts & Insights
+- **Transaction Reconciliation & Deduplication**: 2-stage SHA-256 fingerprint + fuzzy Whim settlement matching with an intermediate preview dialog (adjusting balances by settlement delta only).
+- **Smart Bill Auto-Matching**: Pick an example transaction to learn merchant patterns and variable-bill variance tolerances (`±0–50%`).
+- **Dedicated Leak Catcher Sub-Tab & On-Device Merchant Learning Dictionary**: Surfaces small-drip habit traps, subscription creep, annualized drain, debt opportunity cost, and `<1ms` custom merchant rules.
+- **Debt Payoff Simulator**: Tracks APR, minimum payments, due dates, payment logging, and live **Avalanche vs. Snowball** extra-payment comparisons with negative-amortization detection.
 
-## Project Structure
-```text
-WhimSafe/
-├── .github/workflows/android-ci.yml   # GitHub Actions CI for unit tests
-├── docs/
-│   ├── ARCHITECTURE.md                # MVVM, encrypted Room schema, Safe-to-Spend math
-│   ├── LOCAL_AI_SETUP.md              # Gemini Nano, MediaPipe .task, PII anonymization
-│   └── SECURITY_AND_COMPLIANCE.md     # Full security disclosures & standards alignment
-├── gradle/libs.versions.toml          # Version catalog (Compose, Room, SQLCipher, Tink, GenAI)
-└── app/src/
-    ├── main/java/com/whimsafe/app/
-    │   ├── ai/                        # 3-tier Local AI engine
-    │   ├── data/                      # Encrypted Room entities/DAOs, Tink prefs, Repo
-    │   ├── domain/                    # Calculators & hardened CSV statement parser
-    │   ├── security/                  # KeystoreVault, EncryptedPrefsCipher, DataAnonymizer, BiometricLockManager
-    │   └── ui/                        # Compose Material 3 screens & ViewModel
-    └── test/
-        ├── java/com/whimsafe/app/     # 6 JUnit 4 test suites (domain, adversarial, security)
-        └── resources/fixtures/        # JSON & CSV adversarial test fixtures
-```
+### Local-First AI & "Get a Second Opinion"
+- **Complexity-Aware 3-Tier On-Device Cascade**:
+  1. **Gemini Nano (Android AICore)** via `mlkit:genai-prompt`
+  2. **MediaPipe Tasks GenAI** with app-private `filesDir/models/` SHA-256 verification and Thermal/Battery Guard
+  3. **Local Fast Engine (`<10ms`)** — deterministic offline budget generator, statement analyzer, and finance Q&A with Tap-to-Ask starter chips
+- **"Get a Second Opinion" Risk-Profile Switcher**: Switch between **Risk-Averse**, **Medium Risk**, and **High Risk** recommendation lenses side-by-side (with a hard protected-floor invariant: bills and reserves stay untouchable even under High Risk).
 
-## Quick Start
-1. Extract `WhimSafe-Android.zip` and open `WhimSafe/` in **Android Studio** (JDK 17, Android SDK 35).
-2. Let Gradle sync and run on any Android API 26+ emulator or device.
-3. Unlock with biometrics or device PIN; tap **Clear Demo Data & Start Fresh** in **Accounts** when ready to enter real balances or import bank CSVs.
+### Mobile-First Onboarding, Encrypted Backups & Intelligent Merge
+- **Bespoke Welcome Splash & Adaptive Launcher Icons**: Deep Blue (`#0B1D3A`), Brushed Silver (`#CBD5E1`), and Electric Cyan (`#22D3EE`) visual theme.
+- **Regional Compliance & Auto-Punctuated DOB**: Automatic locale-aware compliance framing (US NIST/GLBA/CCPA, UK/EU GDPR, CA PIPEDA, AU Privacy Act, JP APPI) with digits-only DOB entry stored internally as ISO `YYYY-MM-DD`.
+- **Live Vault Password Auto-Verification**: Real-time entropy and NIST SP 800-63B audit (non-blocking amber advisory for weak patterns) plus randomized **Sample PDF 1.4 Statement Generator** (`FlateDecode` extraction).
+- **Encrypted Offline Vault Backup (`.whimsafe`) + Intelligent Merge**:
+  - AES-256-GCM + 210,000-iteration PBKDF2-HMAC-SHA256 + bounded GZIP + inner SHA-256 manifest.
+  - **Intelligent Merge** (default when local data exists) combines multi-device vaults or in-flight migrations with cross-device Account/Transaction ID remapping, multiset transaction deduplication, `Keep Current / Newer` vs. `Prefer Backup` conflict resolution, live merge preview, and strict idempotency — alongside classic **Replace Vault**.
+- **Zero-Data Vault Integrity Checksum & Alpha Diagnostics**: Deterministic zero-PII SHA-256 vault proofs, 1-Tap Hardware & AI Self-Test, Local Model Manager, rotating PII-scrubbed Black-Box Crash Log, and 4 isolated in-memory **Synthetic Alpha Stress-Test Personas**.
 
-## Running Unit Tests
-```bash
-./gradlew testDebugUnitTest
-```
-Includes 10 JUnit 4 test suites (including `SavingsGoalTest`) (plus `InitialSetupAndAuthTest`, `InitialSetupEdgeCasesTest`, and `FinalAlphaSweepTest`):
-- `AccountEntityTest` — checking/savings/credit available-balance rules & clamping
-- `WhimBalanceCalculatorTest` — waterfall math, impulse verdicts, account routing
-- `DebtPayoffCalculatorTest` — Avalanche vs. Snowball amortization & interest savings
-- `StatementParserAndAnalyzerTest` — CSV parsing, frivolous leak flags, AI budget strategies
-- `AdversarialEdgeCaseTest` — corrupt negative inputs, negative amortization, dirty bank CSVs, zero-income & comma/ordinal Q&A edge cases
-- `SecurityAndAnonymizerTest` — PAN, SSN, IBAN, account/routing number, email, phone redaction & word-boundary institution pseudonymization
+---
+
+## Security & Privacy Architecture
+- **Database at Rest**: SQLCipher 4.20.0 AES-256 (`whimsafe_encrypted.db`, `PRAGMA secure_delete = ON`, explicit Room migrations `v1 → v5`).
+- **Hardware Key Management**: `KeystoreVault` AES-256-GCM wrapping (StrongBox HSM / TEE backed, `setUnlockedDeviceRequired(true)` on secured devices, immediate heap zeroing).
+- **Encrypted Preferences**: Google Tink 1.24.0 AEAD DataStore (`EncryptedPrefsCipher`).
+- **Fail-Closed Auth**: AndroidX Biometric 1.1.0 + 210,000-iteration PBKDF2-HMAC-SHA256 off-Main authentication with 5-attempt 60s lockout and 60s background auto-lock.
+- **PII Anonymization**: `DataAnonymizer` scrubs PANs, SSNs, IBANs, DOBs, labeled account/routing numbers, emails, phones, and whole-word institution names before any AI prompt or diagnostic export.
+- **OS Hardening**: `FLAG_SECURE`, `allowBackup="false"`, `usesCleartextTraffic="false"`, R8 log stripping, 16 KB Android 15+/16+ page alignment, and zero network permissions.
+
+---
+
+## Quick Start (Build from Source)
+- **Requirements**: Eclipse Temurin **JDK 21 LTS**, Android SDK (`compileSdk = 37`, `targetSdk = 35`, `minSdk = 26`), Gradle `9.3.1` (included via wrapper), AGP `9.1.1`.
+- **Clone & Run Unit Tests**:
+  ```bash
+  ./gradlew testDebugUnitTest generateDiagnosticTestReport lintDebug
+  ```
+- **Build R8 Release APK**:
+  ```bash
+  ./gradlew assembleRelease
+  ```
+
+## Testing & Engineering Discipline
+- **30 JUnit 4 Test Suites** covering Intended Use, Edge Cases, Adversarial Checks, Security/PII Anonymization, Regional Compliance, Second Opinion Risk Models, Intelligent Backup Merge, and Alpha Phase 3 End-to-End Release Gates.
+- **The Joinery Method (`v1.0.1`)**: Thin, swappable architectural seams, intent-only human-handoff documentation, living `ARCHITECTURE.md` decision log, and `ART_ASSET_MANIFEST.md` paint-over parity.
 
 ## Documentation
-- [Security, Encryption & Compliance Disclosures](docs/SECURITY_AND_COMPLIANCE.md)
-- [Architecture Overview](docs/ARCHITECTURE.md)
+- [Architecture & Decision Log](ARCHITECTURE.md)
+- [Art & UI Asset Manifest](ART_ASSET_MANIFEST.md)
+- [Security & Compliance Disclosures](docs/SECURITY_AND_COMPLIANCE.md)
+- [Zero-Data Auth & Checksum Server Spec](docs/ZERO_DATA_SERVER_SPEC.md)
 - [Local AI Setup Guide](docs/LOCAL_AI_SETUP.md)
-- [Contributing Guidelines](CONTRIBUTING.md)
-- [Complete Feature List (`v1.2.1-alpha-kit1`)](docs/FEATURE_LIST.md)
-- [What Next: Build & Physical Device Testing Guide](docs/WHAT_NEXT_ALPHA_BUILD_GUIDE.md)
-- [WIP & Planned Features List](docs/WIP_FEATURES.md)
-- [Version History & Bug-Fix Log](docs/VERSION_HISTORY.md)
-- [Red-Team Audit Report](docs/RED_TEAM_AUDIT_REPORT.md)
-- [Alpha Testing Guide](docs/ALPHA_TESTING_GUIDE.md)
+- [Version History & Release Notes](docs/VERSION_HISTORY.md)
+- [Alpha Phase 3 QA Report (PDF)](docs/qa/WhimSafe-Alpha-Phase-3-QA-Report.pdf)
+- [PII-Free Diagnostic Benchmark Report](docs/qa/WhimSafe-Diagnostic-Benchmark-Report.md)
+- [The Joinery Method Guide](JOINERY.md)
 - [License (MIT)](LICENSE)

@@ -127,7 +127,7 @@ fun ProfileScreen(
         if (uri != null) {
             val dir = File(context.filesDir, "profile").apply { mkdirs() }
             val dest = File(dir, "avatar.jpg")
-            context.contentResolver.openInputStream(uri)?.use { dest.writeBytes(it.readNBytes(2 * 1024 * 1024)) }
+            context.contentResolver.openInputStream(uri)?.use { dest.writeBytes(it.readBoundedBytes(2 * 1024 * 1024)) }
             photoPath = dest.canonicalPath
         }
     }
@@ -149,7 +149,7 @@ fun ProfileScreen(
     ) { uri: Uri? ->
         if (uri != null) {
             val bytes = context.contentResolver.openInputStream(uri)?.use {
-                it.readNBytes(VaultBackupCrypto.MAX_BACKUP_BYTES)
+                it.readBoundedBytes(VaultBackupCrypto.MAX_BACKUP_BYTES)
             }
             if (bytes != null && bytes.isNotEmpty()) {
                 pendingRestoreBytes = bytes
@@ -687,4 +687,22 @@ fun ProfileScreen(
             }
         )
     }
+}
+
+/**
+ * API-26-compatible bounded stream reader replacing `InputStream.readNBytes(int)` (API 33+).
+ * Caps memory allocation strictly at [maxBytes] to protect against oversized SAF document reads.
+ */
+internal fun java.io.InputStream.readBoundedBytes(maxBytes: Int): ByteArray {
+    if (maxBytes <= 0) return ByteArray(0)
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    var remaining = maxBytes
+    while (remaining > 0) {
+        val n = read(buf, 0, minOf(buf.size, remaining))
+        if (n <= 0) break
+        out.write(buf, 0, n)
+        remaining -= n
+    }
+    return out.toByteArray()
 }

@@ -1,0 +1,93 @@
+<!-- Copyright (c) 2026 Jacob Haapoja. Created 2026-12-03. All rights reserved. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>WhimSafe Alpha Phase 3 (v3.0.0-alpha3) — QA &amp; Release Verification Report</title>
+<style>
+  @page { size: letter; margin: 0.55in; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #0f172a; margin: 0; font-size: 10.5pt; line-height: 1.45; }
+  .hero { background: linear-gradient(135deg, #0B1D3A 0%, #122E59 100%); color: #fff; padding: 22px 26px; border-radius: 12px; border-bottom: 4px solid #22D3EE; margin-bottom: 18px; }
+  .hero h1 { margin: 0 0 6px 0; font-size: 20pt; letter-spacing: -0.3px; }
+  .hero p { margin: 0; color: #CBD5E1; font-size: 10pt; }
+  .badges { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .badge { background: rgba(34,211,238,0.16); border: 1px solid #22D3EE; color: #E0F2FE; padding: 3px 10px; border-radius: 999px; font-size: 8.5pt; font-weight: 600; }
+  .badge.pass { background: rgba(16,185,129,0.22); border-color: #34D399; color: #D1FAE5; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 18px; }
+  .kpi { background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 10px; padding: 12px; }
+  .kpi .lbl { font-size: 8pt; text-transform: uppercase; color: #475569; font-weight: 700; }
+  .kpi .val { font-size: 16pt; font-weight: 800; color: #0B1D3A; margin-top: 2px; }
+  .kpi .sub { font-size: 8.5pt; color: #059669; font-weight: 600; }
+  h2 { color: #0B1D3A; font-size: 13pt; border-bottom: 2px solid #22D3EE; padding-bottom: 4px; margin: 18px 0 8px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 14px 0; font-size: 9pt; }
+  th { background: #0B1D3A; color: #fff; text-align: left; padding: 6px 8px; }
+  td { border-bottom: 1px solid #E2E8F0; padding: 6px 8px; vertical-align: top; }
+  tr:nth-child(even) td { background: #F8FAFC; }
+  .status-pass { color: #059669; font-weight: 700; }
+  .mono { font-family: Consolas, "Courier New", monospace; font-size: 8.3pt; word-break: break-all; background: #F1F5F9; padding: 2px 5px; border-radius: 4px; }
+  .callout { background: #ECFEFF; border-left: 4px solid #22D3EE; padding: 10px 14px; border-radius: 6px; margin: 10px 0; font-size: 9.5pt; }
+  .footer { margin-top: 20px; border-top: 1px solid #CBD5E1; padding-top: 8px; font-size: 8pt; color: #64748B; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="hero">
+    <h1>WhimSafe Alpha Phase 3 — QA &amp; Release Verification Report</h1>
+    <p>Release <strong>v3.0.0-alpha3</strong> (<code>versionCode = 3</code>) &bull; Owner: Jacob Haapoja &bull; Verified: 2026-12-23 &bull; 100% Local-First &amp; PII-Free</p>
+    <div class="badges">
+      <span class="badge pass">30 / 30 SUITES &bull; 146 / 146 TESTS PASS</span>
+      <span class="badge pass">LINT: 0 ERRORS</span>
+      <span class="badge pass">ZERO INTERNET PERMISSION</span>
+      <span class="badge pass">16 KB ALIGNED &bull; v2/v3 SIGNED</span>
+      <span class="badge">LIVE API 36 E2E: 0 CRASHES / 0 ANRS</span>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="kpi"><div class="lbl">JUnit 4 Battery</div><div class="val">146 / 146</div><div class="sub">30 suites &bull; 6.561s</div></div>
+    <div class="kpi"><div class="lbl">Android Lint</div><div class="val">0 Errors</div><div class="sub">4 API-26 bugs fixed</div></div>
+    <div class="kpi"><div class="lbl">Live Emulator E2E</div><div class="val">8 / 8 Flows</div><div class="sub">0 Crashes &bull; 0 ANRs</div></div>
+    <div class="kpi"><div class="lbl">GitHub Hygiene</div><div class="val">0 Secrets</div><div class="sub">Clean main + tag</div></div>
+  </div>
+
+  <h2>1. Automated Testing Battery &amp; Build Verification</h2>
+  <table>
+    <thead><tr><th>Gate</th><th>Command / Tool</th><th>Result</th><th>Evidence</th></tr></thead>
+    <tbody>
+      <tr><td>Full JUnit 4 Battery</td><td><code>gradlew testDebugUnitTest --rerun-tasks</code></td><td class="status-pass">PASS</td><td>30 suites, 146 tests, 0 failures, 0 errors (6.561s)</td></tr>
+      <tr><td>Diagnostic Benchmark</td><td><code>gradlew generateDiagnosticTestReport</code></td><td class="status-pass">PASS</td><td>Updated <code>docs/qa/WhimSafe-Diagnostic-Benchmark-Report.md</code> (PII-free)</td></tr>
+      <tr><td>Android Lint</td><td><code>gradlew lintDebug</code></td><td class="status-pass">PASS</td><td>0 errors (fixed 4 <code>InputStream.readNBytes</code> API 33+ calls for API 26–32 safety)</td></tr>
+      <tr><td>R8 Release Build</td><td><code>gradlew assembleRelease</code></td><td class="status-pass">PASS</td><td>Minified, resource-shrunk, log-stripped APK (120,948,575 bytes signed)</td></tr>
+      <tr><td>16 KB Page Alignment</td><td><code>zipalign -c -P 16 4</code></td><td class="status-pass">PASS</td><td>Exit code 0 (Android 15+/16+ &amp; Pixel 10 Pro XL compliant)</td></tr>
+      <tr><td>APK Signing</td><td><code>apksigner verify --verbose</code></td><td class="status-pass">PASS</td><td>APK Signature Scheme v2 = true, v3 = true, 1 signer</td></tr>
+      <tr><td>Zero Network Perms</td><td><code>aapt2 dump permissions</code></td><td class="status-pass">PASS</td><td>ZERO <code>INTERNET</code>, ZERO <code>ACCESS_NETWORK_STATE</code></td></tr>
+      <tr><td>Static &amp; Git Hygiene</td><td><code>git ls-files</code> + copyright + log scan</td><td class="status-pass">PASS</td><td>0 tracked secrets/APKs/keystores, 0 <code>android.util.Log</code>, 100% copyright headers</td></tr>
+    </tbody>
+  </table>
+
+  <h2>2. Live Android API 36 Emulator E2E Walkthrough Matrix</h2>
+  <table>
+    <thead><tr><th>Area</th><th>Features Verified Live on <code>medium_phone</code></th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Onboarding &amp; UX</td><td>Welcome Splash, Auto-Fill Test Profile, NIST Live Password Audit, US Auto-Punctuated DOB, Sample PDF 1.4 FlateDecode Import, Visual Budget Strategy Cards, Off-Main Vault Encryption</td><td class="status-pass">PASS</td></tr>
+      <tr><td>Whim &amp; Top Bar</td><td>Hero Tooltip, Privacy Mask (<code>Masked</code>), Payday Auto-Countdown (<code>Biweekly</code>), Collapsible Waterfall, Quick Impulse Chips + 4s Undo Snackbar, 24h Cool-Off Wishlist, Skip &amp; Save Streak</td><td class="status-pass">PASS</td></tr>
+      <tr><td>Accounts</td><td>Add Account with Protected Reserve, Update Account Balance</td><td class="status-pass">PASS</td></tr>
+      <tr><td>Budgets &amp; Leaks</td><td>Add Recurring Bill, Toggle Paid, Smart Bill Auto-Match Example Picker, Savings Goal Create/Contribute/Pause/Resume, One-Tap Monthly Cycle Reset, Leak Catcher Sub-Tab, Teach Merchant Rule</td><td class="status-pass">PASS</td></tr>
+      <tr><td>Debts</td><td>Add 2 Debts, Live Avalanche vs. Snowball Payoff Simulator Slider, Log Debt Payment</td><td class="status-pass">PASS</td></tr>
+      <tr><td>Local AI</td><td>Engine Status (&lt;10ms), Risk Model Selector (<code>Bills protected</code>), AI Budget Generator &amp; Apply, Statement Analyzer + Import Reconciliation Dialog, Starter Chips, Get a Second Opinion (<code>Risk-Averse</code> / <code>High Risk</code> / <code>Set as Default</code>)</td><td class="status-pass">PASS</td></tr>
+      <tr><td>Profile &amp; Diagnostics</td><td>Save Profile, Encrypted Backup Dialog, Zero-Data SHA-256 Integrity Checksum, 1-Tap Hardware &amp; AI Self-Test, Local Model Manager, Black-Box Crash Log (0 entries), Synthetic Persona Sandbox Enter/Exit, Lock &amp; Re-Unlock</td><td class="status-pass">PASS</td></tr>
+      <tr><td>Intelligent Backup Merge</td><td>Export <code>.whimsafe</code> &rarr; Mid-flight new account + balance edit &rarr; Restore Preview (<code>Keep Current / Newer</code> vs. <code>Prefer Backup</code> live toggle) &rarr; Merge Into Vault &rarr; Verified 39 records, 0 duplicates, 0 lost edits</td><td class="status-pass">PASS</td></tr>
+    </tbody>
+  </table>
+
+  <h2>3. Release Artifact Integrity</h2>
+  <div class="callout">
+    <strong>Signed Pixel 10 Pro XL APK:</strong> <code>WhimSafe-v3.0.0-alpha3-Pixel10ProXL-signed.apk</code><br/>
+    <strong>SHA-256:</strong> <span class="mono">46930097ab2c3177b48049326173d876fbc3719f1ba2fdce05c1720e269b6cd4</span><br/>
+    <strong>Toolchain:</strong> Eclipse Temurin JDK 21.0.13.1 LTS &bull; AGP 9.1.1 &bull; Gradle 9.3.1 &bull; Kotlin 2.3.21 &bull; KSP 2.3.16 &bull; Room 2.8.5 &bull; SQLCipher 4.20.0 &bull; Tink 1.24.0 &bull; Compose BOM 2026.08.00
+  </div>
+
+  <div class="footer">
+    Copyright &copy; 2026 Jacob Haapoja. Created 2026-12-03. All rights reserved. &bull; Generated PII-Free for WhimSafe Alpha Phase 3 (v3.0.0-alpha3).
+  </div>
+</body>
+</html>

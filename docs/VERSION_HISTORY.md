@@ -6,11 +6,20 @@
 
 ---
 
-## ALPHA ROUND 2 — `v2.0.0-alpha2-dev` (Active Development)
-> *All future changes, QoL additions, WIP feature implementations, and bug fixes discovered by Alpha Kit 1 testers will be logged under this section so Alpha Kit 1 remains a clean, reproducible baseline.*
+## ALPHA PHASE 3 — `v3.0.0-alpha3` (`versionCode = 3`, 2026-12-23)
+> **GitHub-Ready Alpha Phase 3 Release.** Completes the full Phase 2 backlog (`#1–#21`), adds Local AI "Get a Second Opinion" risk models, a ground-up mobile UX rebuild with bespoke splash art & adaptive launcher icons, **Intelligent Vault Backup Merge**, The Joinery Method (`v1.0.1`), and passes a full 30-suite testing battery + live Android API 36 emulator E2E verification with zero crashes and zero ANRs.
 
-- **Planned (Phase 2 Local AI Packaging):** Bundle a compact, finance-specialized quantized local model inside app-private storage (or on-demand asset pack) to remove the AICore hardware requirement while retaining AICore / Gemini Nano as an optional smarter tier for complex questions.
-- **Planned (Phase 2 Test Telemetry):** Add automated unit test & device-diagnostic report generation (platform/OS, available & used CPU/RAM resources, per-test runtimes, and pass/fail results) exported as a returnable document to pair with the Alpha Feedback Form (zero PII).
+### Added & Upgraded in Alpha Phase 3
+- **Intelligent Vault Backup Merge (`VaultMergeEngine.kt`, `ProfileScreen.kt`, `WhimSafeViewModel.kt`):** Added **Intelligent Merge** (default when local data exists) alongside classic **Replace Vault** in the `.whimsafe` restore preview dialog, with `Keep Current / Newer` vs. `Prefer Backup` conflict tie-breakers, live merge preview counts & conflict highlights, cross-device Account/Transaction/Bill/Cool-Off foreign-key remapping, account-normalized multiset transaction deduplication, `UNIQUE` merchant-rule normalization, Cool-Off monotonicity, and strict idempotency.
+- **Ground-Up Mobile UX Rebuild & Welcome Splash (`WelcomeSplashScreen.kt`, `MobileUxComponents.kt`, `RegionalComplianceEngine.kt`, `SamplePdfStatementGenerator.kt`):** Bespoke metallic shield hero artwork (`whimsafe_welcome_hero.png`), full adaptive/legacy launcher icons, locale-aware compliance framing & auto-punctuated DOB (stored as ISO `YYYY-MM-DD`), live NIST password auto-verification with non-blocking weak-pattern advisory, randomized PDF 1.4 statement generator + `FlateDecode` parsing, backspace-safe currency inputs, working recurring bills builder with Due Day tooltips, visual 4-segment Budget Strategy cards, app-wide tap-outside keyboard dismissal, and 1-tap `Auto-Fill Test Profile` for alpha testers.
+- **Local AI "Get a Second Opinion" (`AiRiskProfile.kt`, `AiCoachScreen.kt`):** Switch between `Risk-Averse`, `Medium Risk`, and `High Risk` recommendation lenses side-by-side (preserving a hard protected-floor invariant for unpaid bills and reserves) with persistent Tink v3 default lens storage.
+- **Runtime Stability & Security Hardening:** Fixed SQLCipher 4.20.0 `PRAGMA secure_delete = ON` (`query().use` instead of `execSQL`), lazy passphrase buffer copying, StrongBox/TEE `KeyguardManager.isDeviceSecure` fallback ladder, off-Main PBKDF2/Tink/DB setup & login execution (eliminating ANRs), and explicit `tools:node="remove"` stripping of transitive `INTERNET` and `ACCESS_NETWORK_STATE` permissions.
+- **Toolchain & GitHub Prep:** Upgraded to Temurin **JDK 21 LTS**, AGP `9.1.1`, Gradle `9.3.1`, Kotlin `2.3.21`, KSP `2.3.16`, Room `2.8.5`, Compose BOM `2026.08.00`; imported **The Joinery Method `v1.0.1`**; hardened `.gitignore` and `.github/workflows/android-ci.yml`; verified **30 JUnit 4 suites**, Android Lint, 16 KB page alignment, v2/v3 APK signing, and published `docs/qa/WhimSafe-Alpha-Phase-3-QA-Report.pdf`.
+
+---
+
+## ALPHA PHASE 2 — `v2.0.0-alpha2` (`versionCode = 2`, Milestones 1–4)
+> Completed all 21 Phase 2 backlog items (`#1–#21`): Quick-Amount Impulse Chips, 24-Hour Cool-Off Wishlist, One-Tap Monthly Cycle Reset, Top-Bar Privacy Mask, Auto-Countdown Days Until Payday, 4-Second Undo Snackbar, Collapsible Balance Breakdown Waterfall, Tap-to-Ask Local AI Starter Chips, Transaction Reconciliation & Deduplication, Smart Bill Auto-Matching with Example Picker, Leak Catcher Sub-Tab, PII-Free Diagnostic Benchmark Generator, Complexity-Aware Local AI Router, In-App Hardware & AI Self-Test Diagnostics, Passphrase-Encrypted `.whimsafe` Offline Backup/Restore, Local Model Manager with SHA-256 & Thermal/Battery Guard, 4 Synthetic Alpha Stress-Test Personas, On-Device Merchant Learning Dictionary, Local PII-Scrubbed Black-Box Crash Log, and Zero-Data Auth & Vault-Checksum Server Spec (`docs/ZERO_DATA_SERVER_SPEC.md`).
 
 ---
 

@@ -122,7 +122,7 @@ fun InitialSetupDialog(
             val dir = File(context.filesDir, "profile").apply { mkdirs() }
             val dest = File(dir, "avatar.jpg")
             context.contentResolver.openInputStream(uri)?.use { input ->
-                val bytes = input.readNBytes(2 * 1024 * 1024)
+                val bytes = input.readBoundedBytes(2 * 1024 * 1024)
                 dest.writeBytes(bytes)
             }
             setupState = setupState.copy(profile = setupState.profile.copy(photoLocalPath = dest.canonicalPath))
@@ -133,7 +133,7 @@ fun InitialSetupDialog(
         if (uri != null) {
             val name = uri.lastPathSegment?.substringAfterLast('/') ?: "statement"
             val bytes = context.contentResolver.openInputStream(uri)?.use {
-                it.readNBytes(DocumentImportParser.MAX_PDF_BYTES + 1)
+                it.readBoundedBytes(DocumentImportParser.MAX_PDF_BYTES + 1)
             } ?: ByteArray(0)
             if (name.endsWith(".pdf", ignoreCase = true) || bytes.take(5).toByteArray().toString(Charsets.ISO_8859_1).startsWith("%PDF-")) {
                 val res = DocumentImportParser.importPdfBytes(bytes, name, targetAccountId = 1L)

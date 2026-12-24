@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Jacob Haapoja. Created 2026-12-03. All rights reserved.
-# Gradle & Android Studio
+# Gradle, Kotlin & Android Studio
 .gradle/
+.kotlin/
 build/
 app/build/
 local.properties
@@ -11,6 +12,17 @@ captures/
 *.apk
 *.aab
 *.ap_
+*.idsig
+
+# Signing keystores, passphrases, encrypted user vaults & deploy artifacts (NEVER commit)
+*.p12
+*.jks
+*.keystore
+*keystore_pass*
+*.whimsafe
+keystore/
+deploy/
+*.log
 
 # Local on-device AI model weights (never commit large binary weights)
 *.task
