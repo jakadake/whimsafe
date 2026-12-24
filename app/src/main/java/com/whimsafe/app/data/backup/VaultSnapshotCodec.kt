@@ -59,7 +59,7 @@ object VaultSnapshotCodec {
     fun decode(json: String): VaultSnapshot =
         SharedVaultSnapshotCodec.decode(json).toEntity()
 
-    private fun VaultSnapshot.toShared(): SharedVaultSnapshot = SharedVaultSnapshot(
+    internal fun VaultSnapshot.toShared(): SharedVaultSnapshot = SharedVaultSnapshot(
         schemaVersion = schemaVersion,
         exportedAtEpochMs = exportedAtEpochMs,
         accounts = accounts.map { it.toShared() },
@@ -74,7 +74,7 @@ object VaultSnapshotCodec {
         settings = settings.toShared()
     )
 
-    private fun SharedVaultSnapshot.toEntity(): VaultSnapshot = VaultSnapshot(
+    internal fun SharedVaultSnapshot.toEntity(): VaultSnapshot = VaultSnapshot(
         schemaVersion = schemaVersion,
         exportedAtEpochMs = exportedAtEpochMs,
         accounts = accounts.map { it.toEntity() },
