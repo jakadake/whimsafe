@@ -4,12 +4,16 @@ package com.whimsafe.shared.ai
 
 import com.whimsafe.shared.domain.DebtPayoffCalculator
 import com.whimsafe.shared.domain.SharedBalanceBreakdown
+import com.whimsafe.shared.domain.SharedParsedStatementResult
+import com.whimsafe.shared.domain.StatementParser
 import com.whimsafe.shared.domain.WhimBalanceCalculator
 import com.whimsafe.shared.model.SharedBudgetCategory
 import com.whimsafe.shared.model.SharedBudgetGroup
 import com.whimsafe.shared.model.SharedDebt
+import com.whimsafe.shared.model.SharedMerchantRule
 import com.whimsafe.shared.model.SharedRecurringBill
 import com.whimsafe.shared.model.SharedTransaction
+import com.whimsafe.shared.model.SharedTransactionType
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
@@ -55,6 +59,15 @@ data class SharedGeneratedBudgetPlan(
     val strategy: SharedBudgetStrategy,
     val categories: List<SharedBudgetCategory>,
     val summary: String,
+    val engineUsed: String,
+    val latencyMs: Long
+)
+
+data class SharedStatementAnalysisReport(
+    val parsed: SharedParsedStatementResult,
+    val topLeaks: List<String>,
+    val subscriptionFlags: List<String>,
+    val narrative: String,
     val engineUsed: String,
     val latencyMs: Long
 )
@@ -142,6 +155,63 @@ object LocalFinancialAnalyzer {
             strategy = strategy,
             categories = categories,
             summary = summary,
+            engineUsed = "Local Fast Engine (On-Device)",
+            latencyMs = latencyMs.coerceAtLeast(1L)
+        )
+    }
+
+    fun analyzeStatementText(
+        rawCsv: String,
+        targetAccountId: Long,
+        learnedRules: List<SharedMerchantRule> = emptyList(),
+        nowEpochMs: Long = 0L,
+        latencyMs: Long = 1L
+    ): SharedStatementAnalysisReport {
+        val parsed = StatementParser.parseCsv(rawCsv, targetAccountId, learnedRules, nowEpochMs)
+        val expenses = parsed.transactions.filter { it.type == SharedTransactionType.EXPENSE }
+
+        val byCategory = expenses.groupBy { it.category }
+            .mapValues { (_, list) -> list.sumOf { it.amountCents } }
+            .entries
+            .sortedByDescending { it.value }
+
+        val byMerchantCount = expenses.groupBy { it.merchant }
+            .filter { it.value.size >= 2 }
+            .entries
+            .sortedByDescending { it.value.sumOf { tx -> tx.amountCents } }
+
+        val topLeaks = byCategory.take(3).map { (cat, cents) ->
+            val pct = if (parsed.totalOutflowCents > 0L) (cents * 100 / parsed.totalOutflowCents) else 0L
+            "$cat: ${fmt(cents)} ($pct% of outflow)"
+        }
+
+        val subscriptionFlags = buildList {
+            expenses.filter { it.category == "Subscriptions" }.forEach {
+                add("Recurring: ${it.merchant} (${fmt(it.amountCents)})")
+            }
+            byMerchantCount.take(3).forEach { (merchant, list) ->
+                add("Frequent spend: $merchant (${list.size}x, total ${fmt(list.sumOf { it.amountCents })})")
+            }
+        }.distinct().take(4)
+
+        val frivolousPct = if (parsed.totalOutflowCents > 0L) {
+            (parsed.frivolousSpendCents * 100 / parsed.totalOutflowCents)
+        } else 0L
+
+        val narrative = if (expenses.isEmpty()) {
+            "No expense rows were detected. Paste CSV lines like: 2026-12-01,Starbucks,-7.45"
+        } else {
+            "Parsed ${parsed.transactions.size} transactions locally. Outflow: ${fmt(parsed.totalOutflowCents)}, " +
+                "Inflow: ${fmt(parsed.totalInflowCents)}. Frivolous/discretionary spending accounts for " +
+                "${fmt(parsed.frivolousSpendCents)} ($frivolousPct% of spending). " +
+                "Cutting discretionary leaks by 20% would free up ${fmt((parsed.frivolousSpendCents * 0.2).roundToLong())}."
+        }
+
+        return SharedStatementAnalysisReport(
+            parsed = parsed,
+            topLeaks = topLeaks,
+            subscriptionFlags = subscriptionFlags,
+            narrative = narrative,
             engineUsed = "Local Fast Engine (On-Device)",
             latencyMs = latencyMs.coerceAtLeast(1L)
         )

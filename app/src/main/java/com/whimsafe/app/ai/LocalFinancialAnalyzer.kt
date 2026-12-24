@@ -6,17 +6,14 @@ import com.whimsafe.app.data.local.BudgetCategoryEntity
 import com.whimsafe.app.data.local.DebtEntity
 import com.whimsafe.app.data.local.RecurringBillEntity
 import com.whimsafe.app.data.local.TransactionEntity
-import com.whimsafe.app.data.local.TransactionType
 import com.whimsafe.app.data.local.toEntity
 import com.whimsafe.app.data.local.toShared
 import com.whimsafe.app.domain.BalanceBreakdown
 import com.whimsafe.app.domain.ParsedStatementResult
-import com.whimsafe.app.domain.StatementParser
 import com.whimsafe.shared.ai.LocalFinancialAnalyzer as SharedLocalFinancialAnalyzer
 import com.whimsafe.shared.ai.SharedBudgetStrategy
 import com.whimsafe.shared.domain.SharedAccountSpendingCushion
 import com.whimsafe.shared.domain.SharedBalanceBreakdown
-import kotlin.math.roundToLong
 
 data class StrategyAllocationPreview(
     val needsPct: Int,
@@ -101,52 +98,26 @@ object LocalFinancialAnalyzer {
         learnedRules: List<com.whimsafe.app.data.local.MerchantRuleEntity> = emptyList()
     ): StatementAnalysisReport {
         val start = System.currentTimeMillis()
-        val parsed = StatementParser.parseCsv(rawCsv, targetAccountId, learnedRules)
-        val expenses = parsed.transactions.filter { it.type == TransactionType.EXPENSE }
-
-        val byCategory = expenses.groupBy { it.category }
-            .mapValues { (_, list) -> list.sumOf { it.amountCents } }
-            .entries
-            .sortedByDescending { it.value }
-
-        val byMerchantCount = expenses.groupBy { it.merchant }
-            .filter { it.value.size >= 2 }
-            .entries
-            .sortedByDescending { it.value.sumOf { tx -> tx.amountCents } }
-
-        val topLeaks = byCategory.take(3).map { (cat, cents) ->
-            val pct = if (parsed.totalOutflowCents > 0L) (cents * 100 / parsed.totalOutflowCents) else 0L
-            "$cat: ${fmt(cents)} ($pct% of outflow)"
-        }
-
-        val subscriptionFlags = buildList {
-            expenses.filter { it.category == "Subscriptions" }.forEach {
-                add("Recurring: ${it.merchant} (${fmt(it.amountCents)})")
-            }
-            byMerchantCount.take(3).forEach { (merchant, list) ->
-                add("Frequent spend: $merchant (${list.size}x, total ${fmt(list.sumOf { it.amountCents })})")
-            }
-        }.distinct().take(4)
-
-        val frivolousPct = if (parsed.totalOutflowCents > 0L) {
-            (parsed.frivolousSpendCents * 100 / parsed.totalOutflowCents)
-        } else 0L
-
-        val narrative = if (expenses.isEmpty()) {
-            "No expense rows were detected. Paste CSV lines like: 2026-12-01,Starbucks,-7.45"
-        } else {
-            "Parsed ${parsed.transactions.size} transactions locally. Outflow: ${fmt(parsed.totalOutflowCents)}, " +
-                "Inflow: ${fmt(parsed.totalInflowCents)}. Frivolous/discretionary spending accounts for " +
-                "${fmt(parsed.frivolousSpendCents)} ($frivolousPct% of spending). " +
-                "Cutting discretionary leaks by 20% would free up ${fmt((parsed.frivolousSpendCents * 0.2).roundToLong())}."
-        }
-
+        val shared = SharedLocalFinancialAnalyzer.analyzeStatementText(
+            rawCsv = rawCsv,
+            targetAccountId = targetAccountId,
+            learnedRules = learnedRules.map { it.toShared() },
+            nowEpochMs = start,
+            latencyMs = (System.currentTimeMillis() - start).coerceAtLeast(1L)
+        )
         return StatementAnalysisReport(
-            parsed = parsed,
-            topLeaks = topLeaks,
-            subscriptionFlags = subscriptionFlags,
-            narrative = narrative,
-            engineUsed = "Local Fast Engine (On-Device)",
+            parsed = ParsedStatementResult(
+                transactions = shared.parsed.transactions.map { it.toEntity() },
+                skippedRows = shared.parsed.skippedRows,
+                totalInflowCents = shared.parsed.totalInflowCents,
+                totalOutflowCents = shared.parsed.totalOutflowCents,
+                frivolousSpendCents = shared.parsed.frivolousSpendCents,
+                matchedRuleIds = shared.parsed.matchedRuleIds
+            ),
+            topLeaks = shared.topLeaks,
+            subscriptionFlags = shared.subscriptionFlags,
+            narrative = shared.narrative,
+            engineUsed = shared.engineUsed,
             latencyMs = (System.currentTimeMillis() - start).coerceAtLeast(1L)
         )
     }
@@ -189,11 +160,5 @@ object LocalFinancialAnalyzer {
             transactions = transactions.map { it.toShared() },
             riskProfile = riskProfile.toShared()
         )
-    }
-
-    private fun fmt(cents: Long): String {
-        val sign = if (cents < 0) "-" else ""
-        val abs = kotlin.math.abs(cents)
-        return "$sign$${abs / 100}.${(abs % 100).toString().padStart(2, '0')}"
     }
 }

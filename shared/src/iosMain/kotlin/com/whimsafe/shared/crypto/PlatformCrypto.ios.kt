@@ -2,41 +2,86 @@
 
 package com.whimsafe.shared.crypto
 
-/**
- * Phase iOS-0 compile-ready seam for Apple targets (`iosArm64`, `iosSimulatorArm64`).
- * Concrete bindings to Apple `CryptoKit`, `CommonCrypto` (PBKDF2), and `Compression` (GZIP)
- * will be implemented and verified against `docs/ios/golden-vectors/` in Phase iOS-2.
- */
-actual object PlatformCrypto {
-    private fun phaseIos2(): Nothing =
-        throw NotImplementedError("PlatformCrypto iOS actual is scheduled for Phase iOS-2 (CryptoKit/CommonCrypto).")
+import kotlin.concurrent.Volatile
 
-    actual fun sha256(data: ByteArray): ByteArray = phaseIos2()
-    actual fun sha256Hex(data: ByteArray): String = phaseIos2()
-    actual fun hmacSha256(key: ByteArray, data: ByteArray): ByteArray = phaseIos2()
+/**
+ * Swift-implemented delegate registered at iOS app startup to back [PlatformCrypto] with
+ * Apple's first-party `CryptoKit`, `CommonCrypto` (PBKDF2), `Security` (`SecRandomCopyBytes`),
+ * and `zlib` (bounded GZIP). Eliminates fragile Kotlin/Native cinterop pointer wrappers.
+ */
+interface PlatformCryptoDelegate {
+    fun sha256(data: ByteArray): ByteArray
+    fun sha256Hex(data: ByteArray): String
+    fun hmacSha256(key: ByteArray, data: ByteArray): ByteArray
+    fun pbkdf2HmacSha256(
+        password: CharArray,
+        salt: ByteArray,
+        iterations: Int,
+        keyLengthBytes: Int
+    ): ByteArray
+
+    fun aesGcmEncrypt(
+        key: ByteArray,
+        iv: ByteArray,
+        plaintext: ByteArray,
+        aad: ByteArray
+    ): ByteArray
+
+    fun aesGcmDecrypt(
+        key: ByteArray,
+        iv: ByteArray,
+        ciphertextWithTag: ByteArray,
+        aad: ByteArray
+    ): ByteArray
+
+    fun randomBytes(length: Int): ByteArray
+    fun constantTimeEquals(a: ByteArray, b: ByteArray): Boolean
+    fun gzipCompress(data: ByteArray): ByteArray
+    fun gzipDecompress(compressed: ByteArray, maxBytes: Int): ByteArray
+}
+
+actual object PlatformCrypto {
+
+    @Volatile
+    private var delegate: PlatformCryptoDelegate? = null
+
+    /** Registers Apple's `ApplePlatformCryptoBridge` once during SwiftUI `App.init()`. */
+    fun registerDelegate(provider: PlatformCryptoDelegate) {
+        delegate = provider
+    }
+
+    private fun requireDelegate(): PlatformCryptoDelegate =
+        delegate ?: throw IllegalStateException(
+            "PlatformCryptoDelegate is not registered. Call PlatformCrypto.shared.registerDelegate(...) at iOS startup."
+        )
+
+    actual fun sha256(data: ByteArray): ByteArray = requireDelegate().sha256(data)
+    actual fun sha256Hex(data: ByteArray): String = requireDelegate().sha256Hex(data)
+    actual fun hmacSha256(key: ByteArray, data: ByteArray): ByteArray = requireDelegate().hmacSha256(key, data)
     actual fun pbkdf2HmacSha256(
         password: CharArray,
         salt: ByteArray,
         iterations: Int,
         keyLengthBytes: Int
-    ): ByteArray = phaseIos2()
+    ): ByteArray = requireDelegate().pbkdf2HmacSha256(password, salt, iterations, keyLengthBytes)
 
     actual fun aesGcmEncrypt(
         key: ByteArray,
         iv: ByteArray,
         plaintext: ByteArray,
         aad: ByteArray
-    ): ByteArray = phaseIos2()
+    ): ByteArray = requireDelegate().aesGcmEncrypt(key, iv, plaintext, aad)
 
     actual fun aesGcmDecrypt(
         key: ByteArray,
         iv: ByteArray,
         ciphertextWithTag: ByteArray,
         aad: ByteArray
-    ): ByteArray = phaseIos2()
+    ): ByteArray = requireDelegate().aesGcmDecrypt(key, iv, ciphertextWithTag, aad)
 
-    actual fun randomBytes(length: Int): ByteArray = phaseIos2()
-    actual fun constantTimeEquals(a: ByteArray, b: ByteArray): Boolean = phaseIos2()
-    actual fun gzipCompress(data: ByteArray): ByteArray = phaseIos2()
-    actual fun gzipDecompress(compressed: ByteArray, maxBytes: Int): ByteArray = phaseIos2()
+    actual fun randomBytes(length: Int): ByteArray = requireDelegate().randomBytes(length)
+    actual fun constantTimeEquals(a: ByteArray, b: ByteArray): Boolean = requireDelegate().constantTimeEquals(a, b)
+    actual fun gzipCompress(data: ByteArray): ByteArray = requireDelegate().gzipCompress(data)
+    actual fun gzipDecompress(compressed: ByteArray, maxBytes: Int): ByteArray =
+        requireDelegate().gzipDecompress(compressed, maxBytes)
 }
