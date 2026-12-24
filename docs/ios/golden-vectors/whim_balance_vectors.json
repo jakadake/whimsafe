@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "baselineRelease": "3.0.0-alpha3",
+  "cases": [
+    {
+      "id": "standard_waterfall_v1",
+      "accounts": [
+        {
+          "id": 1,
+          "name": "Primary Checking",
+          "institution": "Northstar Bank",
+          "type": "CHECKING",
+          "balanceCents": 250000,
+          "reservedCents": 20000,
+          "includeInWhimBalance": true
+        },
+        {
+          "id": 2,
+          "name": "Emergency Savings",
+          "institution": "Northstar Bank",
+          "type": "SAVINGS",
+          "balanceCents": 100000,
+          "reservedCents": 0,
+          "includeInWhimBalance": false
+        }
+      ],
+      "bills": [
+        {
+          "id": 1,
+          "name": "Rent",
+          "amountCents": 120000,
+          "dueDayOfMonth": 1,
+          "accountId": 1,
+          "isPaidThisCycle": false
+        }
+      ],
+      "debts": [
+        {
+          "id": 1,
+          "name": "Visa Card",
+          "balanceCents": 300000,
+          "aprPercent": 21.99,
+          "minimumPaymentCents": 15000,
+          "dueDayOfMonth": 15,
+          "isPaidThisCycle": false
+        }
+      ],
+      "budgets": [
+        {
+          "id": 1,
+          "name": "Groceries",
+          "group": "NEEDS",
+          "monthlyLimitCents": 40000,
+          "spentThisMonthCents": 15000
+        }
+      ],
+      "settings": {
+        "safetyCushionCents": 30000,
+        "daysUntilPayday": 10
+      },
+      "expected": {
+        "totalLiquidCashCents": 250000,
+        "accountReservesCents": 20000,
+        "unpaidBillsCents": 120000,
+        "unpaidDebtMinimumsCents": 15000,
+        "remainingNeedsBudgetCents": 25000,
+        "safetyCushionCents": 30000,
+        "safeToSpendWhimCents": 40000,
+        "dailyWhimAllowanceCents": 4000,
+        "impulse5000Verdict": "SAFE_YES",
+        "impulse50000Verdict": "WAIT_NO"
+      }
+    }
+  ]
+}

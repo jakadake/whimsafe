@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "baselineRelease": "3.0.0-alpha3",
+  "containerFormat": {
+    "magic": "WHMSF01",
+    "formatVersion": 1,
+    "saltBytes": 16,
+    "ivBytes": 12,
+    "gcmTagBits": 128,
+    "pbkdf2Iterations": 210000,
+    "minPassphraseLength": 12,
+    "maxBackupBytes": 25000000,
+    "maxDecompressedBytes": 50000000
+  },
+  "sha256Vectors": [
+    {
+      "inputUtf8": "abc",
+      "expectedHex": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "baselineRelease": "3.0.0-alpha3",
+  "cases": [
+    {
+      "id": "ssn_dob_email_phone",
+      "input": "SSN 123-45-6789 DOB: 1990-05-14 email jane@example.com phone +16125550199",
+      "sensitiveEntities": [],
+      "expected": "SSN [SSN_REDACTED] [DOB_REDACTED] email [EMAIL_REDACTED] phone [PHONE_REDACTED]"
+    },
+    {
+      "id": "whole_word_entity_boundary",
+      "input": "Ally automatically transferred funds from Ally savings.",
+      "sensitiveEntities": ["Ally"],
+      "expected": "Entity_1 automatically transferred funds from Entity_1 savings."
+    }
+  ]
+}

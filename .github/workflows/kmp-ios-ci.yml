@@ -1,0 +1,37 @@
+# Copyright (c) 2026 Jacob Haapoja. Created 2026-12-03. All rights reserved.
+name: WhimSafe KMP & iOS XCFramework CI
+
+on:
+  push:
+    branches: [main, "ios-*"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  shared-jvm-and-android:
+    name: Shared Core (JVM) & Android Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run :shared JVM tests & :app Android unit tests
+        run: ./gradlew :shared:jvmTest :app:testDebugUnitTest :app:lintDebug --stacktrace
+
+  ios-xcframework-build:
+    name: Build WhimSafeCore.xcframework (macOS)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Assemble WhimSafeCore XCFramework (Debug)
+        run: ./gradlew :shared:assembleWhimSafeCoreDebugXCFramework --stacktrace
+      - name: Verify XCFramework artifact exists
+        run: ls -la shared/build/XCFrameworks/debug/WhimSafeCore.xcframework
