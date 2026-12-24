@@ -13,11 +13,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -38,7 +43,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.whimsafe.app.ai.InstalledModelStatus
-import com.whimsafe.app.data.backup.VaultSnapshot
 import com.whimsafe.app.data.local.UserProfileEntity
 import com.whimsafe.app.diagnostics.HardwareSelfTestReport
 import com.whimsafe.app.domain.CycleResetPreview
@@ -47,6 +51,8 @@ import com.whimsafe.app.domain.PaydayCountdownResult
 import com.whimsafe.app.domain.RegionalComplianceEngine
 import com.whimsafe.app.domain.RegionalDateFormatter
 import com.whimsafe.app.domain.SyntheticPersonaType
+import com.whimsafe.app.domain.VaultMergeConflictPolicy
+import com.whimsafe.app.domain.VaultRestoreMode
 import com.whimsafe.app.security.VaultBackupCrypto
 import com.whimsafe.app.security.VaultChecksumProof
 import com.whimsafe.app.ui.components.CycleResetConfirmationDialog
@@ -56,7 +62,10 @@ import com.whimsafe.app.ui.components.WhimSafeIcons
 import com.whimsafe.app.ui.components.WhimSafeVisualTokens
 import com.whimsafe.app.ui.theme.AmberCaution
 import com.whimsafe.app.ui.theme.CoralDanger
+import com.whimsafe.app.ui.theme.EmeraldContainer
 import com.whimsafe.app.ui.theme.EmeraldPrimary
+import com.whimsafe.app.ui.theme.OnEmeraldContainer
+import com.whimsafe.app.ui.viewmodel.PendingRestorePreview
 import java.io.File
 
 @Composable
@@ -71,7 +80,7 @@ fun ProfileScreen(
     blackBoxEntryCount: Int = 0,
     blackBoxPreview: String = "",
     activeSandboxPersona: SyntheticPersonaType? = null,
-    pendingRestoreSnapshot: VaultSnapshot? = null,
+    pendingRestorePreview: PendingRestorePreview? = null,
     vaultChecksumProof: VaultChecksumProof? = null,
     onSaveProfile: (UserProfileEntity) -> Unit,
     onConfirmCycleReset: () -> Unit = {},
@@ -84,6 +93,8 @@ fun ProfileScreen(
     onExitSandboxPersona: () -> Unit = {},
     onExportEncryptedBackup: (CharArray, (ByteArray) -> Unit) -> Unit = { _, _ -> },
     onStageEncryptedRestore: (ByteArray, CharArray) -> Unit = { _, _ -> },
+    onSelectRestoreMode: (VaultRestoreMode) -> Unit = {},
+    onSelectRestoreConflictPolicy: (VaultMergeConflictPolicy) -> Unit = {},
     onConfirmPendingRestore: () -> Unit = {},
     onDismissPendingRestore: () -> Unit = {},
     onComputeVaultChecksum: () -> Unit = {},
@@ -523,29 +534,153 @@ fun ProfileScreen(
         )
     }
 
-    // Intermediate Restore Preview Confirmation Dialog (#16)
-    pendingRestoreSnapshot?.let { snap ->
+    // Intermediate Restore Preview Confirmation Dialog (#16 — Intelligent Merge vs Replace Vault)
+    pendingRestorePreview?.let { preview ->
+        val snap = preview.incomingSnapshot
+        val isMerge = preview.selectedMode == VaultRestoreMode.INTELLIGENT_MERGE
         AlertDialog(
             onDismissRequest = onDismissPendingRestore,
-            title = { Text("Confirm Vault Restore") },
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Restore Encrypted Backup", modifier = Modifier.weight(1f))
+                    InfoTooltipButton(
+                        title = "Intelligent Merge vs Replace Vault",
+                        explanation = "Intelligent Merge combines the backup with data already on this device — ideal when merging multi-device profiles or migrating after you have already added new accounts or expenses. Duplicate transactions, bills, debts, and merchant rules are skipped automatically.\n\nReplace Vault clears all current financial tables and loads the exact backup snapshot while keeping your local user profile."
+                    )
+                }
+            },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Text(
                         "Archive signature & SHA-256 verified (Schema v${snap.schemaVersion}).",
                         style = MaterialTheme.typography.labelMedium,
                         color = EmeraldPrimary,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Text(snap.recordCountsSummary(), style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "Confirming will atomically replace your current financial accounts, transactions, bills, budgets, and debts while keeping your local user profile.",
+                        "Backup contents: ${snap.recordCountsSummary()}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    // Restore Mode Selector
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        VaultRestoreMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = preview.selectedMode == mode,
+                                onClick = { onSelectRestoreMode(mode) },
+                                label = { Text(mode.label, maxLines = 1) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    if (isMerge) {
+                        Text(
+                            "Conflict tie-breaker (when an item exists on both devices):",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            VaultMergeConflictPolicy.entries.forEach { policy ->
+                                FilterChip(
+                                    selected = preview.conflictPolicy == policy,
+                                    onClick = { onSelectRestoreConflictPolicy(policy) },
+                                    label = { Text(policy.label, maxLines = 1) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        Text(
+                            preview.conflictPolicy.summary,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        // Live Intermediate Merge Preview Card
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = EmeraldContainer),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Live Merge Preview",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = OnEmeraldContainer
+                                )
+                                Text(
+                                    text = preview.mergePlan.summaryLine(),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = OnEmeraldContainer
+                                )
+                                Text(
+                                    text = preview.mergePlan.detailedBreakdownLine(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = OnEmeraldContainer
+                                )
+                                if (preview.mergePlan.conflictHighlights.isNotEmpty()) {
+                                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+                                    preview.mergePlan.conflictHighlights.take(4).forEach { note ->
+                                        Text(
+                                            text = "• $note",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = OnEmeraldContainer
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = preview.mergePlan.settingsResolutionSummary,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = OnEmeraldContainer.copy(alpha = 0.85f)
+                                )
+                            }
+                        }
+                    } else {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = AmberCaution.copy(alpha = 0.14f)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Replace Vault will atomically clear and overwrite your current financial accounts, transactions, bills, budgets, debts, and settings with this backup while keeping your local user profile.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
-                Button(onClick = onConfirmPendingRestore) { Text("Replace Vault") }
+                Button(
+                    onClick = onConfirmPendingRestore,
+                    colors = if (isMerge) {
+                        ButtonDefaults.buttonColors()
+                    } else {
+                        ButtonDefaults.buttonColors(containerColor = CoralDanger)
+                    }
+                ) {
+                    Text(if (isMerge) "Merge Into Vault" else "Replace Vault")
+                }
             },
             dismissButton = {
                 TextButton(onClick = onDismissPendingRestore) { Text("Cancel") }

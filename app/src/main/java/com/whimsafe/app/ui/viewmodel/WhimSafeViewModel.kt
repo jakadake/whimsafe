@@ -52,6 +52,10 @@ import com.whimsafe.app.domain.SyntheticPersonaBundle
 import com.whimsafe.app.domain.SyntheticPersonaFactory
 import com.whimsafe.app.domain.SyntheticPersonaType
 import com.whimsafe.app.domain.TransactionReconciler
+import com.whimsafe.app.domain.VaultMergeConflictPolicy
+import com.whimsafe.app.domain.VaultMergeEngine
+import com.whimsafe.app.domain.VaultMergePlan
+import com.whimsafe.app.domain.VaultRestoreMode
 import com.whimsafe.app.domain.WhimBalanceCalculator
 import com.whimsafe.app.security.VaultBackupCrypto
 import com.whimsafe.app.security.VaultChecksumProof
@@ -73,6 +77,21 @@ data class PendingImportPreview(
     val reconciliationPlan: ReconciliationPlan,
     val billMatches: List<BillMatchSuggestion>,
     val matchedRuleIds: List<Long>
+)
+
+/**
+ * Staged `.whimsafe` backup restore awaiting explicit user confirmation in `ProfileScreen` (#16).
+ *
+ * Carries both the decrypted [incomingSnapshot] and a live [mergePlan] against [currentSnapshot]
+ * so the user can choose between **Intelligent Merge** (with conflict tie-breaker preview) and
+ * full **Replace Vault** before a single SQLCipher row is modified.
+ */
+data class PendingRestorePreview(
+    val incomingSnapshot: VaultSnapshot,
+    val currentSnapshot: VaultSnapshot,
+    val mergePlan: VaultMergePlan,
+    val selectedMode: VaultRestoreMode,
+    val conflictPolicy: VaultMergeConflictPolicy = VaultMergeConflictPolicy.PREFER_NEWER_OR_LOCAL
 )
 
 data class WhimSafeUiState(
@@ -112,7 +131,7 @@ data class WhimSafeUiState(
     val blackBoxPreview: String = "",
     // Phase 2 Milestone 4 offline backup, sandbox persona, and zero-data checksum state (#16, #18, #21):
     val activeSandboxPersona: SyntheticPersonaType? = null,
-    val pendingRestoreSnapshot: VaultSnapshot? = null,
+    val pendingRestorePreview: PendingRestorePreview? = null,
     val vaultChecksumProof: VaultChecksumProof? = null
 )
 
@@ -144,7 +163,7 @@ private data class DiagnosticsBundle(
     val blackBoxEntryCount: Int = 0,
     val blackBoxPreview: String = "",
     val activeSandbox: SyntheticPersonaBundle? = null,
-    val pendingRestoreSnapshot: VaultSnapshot? = null,
+    val pendingRestorePreview: PendingRestorePreview? = null,
     val vaultChecksumProof: VaultChecksumProof? = null
 )
 
@@ -302,7 +321,7 @@ class WhimSafeViewModel(
             blackBoxEntryCount = diag.blackBoxEntryCount,
             blackBoxPreview = diag.blackBoxPreview,
             activeSandboxPersona = sandbox?.type,
-            pendingRestoreSnapshot = diag.pendingRestoreSnapshot,
+            pendingRestorePreview = diag.pendingRestorePreview,
             vaultChecksumProof = diag.vaultChecksumProof
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), WhimSafeUiState())
@@ -409,7 +428,7 @@ class WhimSafeViewModel(
         isPrivacyMaskedFlow.value = false
         activeSandboxPersonaFlow.value = null
         secondOpinionResponse.value = null
-        diagnosticsBundleFlow.value = diagnosticsBundleFlow.value.copy(pendingRestoreSnapshot = null)
+        diagnosticsBundleFlow.value = diagnosticsBundleFlow.value.copy(pendingRestorePreview = null)
         invalidateUndoState()
     }
 
@@ -465,8 +484,9 @@ class WhimSafeViewModel(
     }
 
     /**
-     * Decrypts and verifies a `.whimsafe` archive in memory and stages it for explicit user
-     * confirmation in the Intermediate Restore Preview Dialog before modifying SQLCipher (#16).
+     * Decrypts and verifies a `.whimsafe` archive in memory, computes an initial [VaultMergePlan]
+     * against the current encrypted vault, and stages a [PendingRestorePreview] for explicit user
+     * confirmation (Intelligent Merge vs Replace Vault) before modifying SQLCipher (#16).
      */
     fun stageEncryptedRestore(rawBytes: ByteArray, passphrase: CharArray) {
         if (blockIfSandboxActive()) {
@@ -475,10 +495,28 @@ class WhimSafeViewModel(
         }
         viewModelScope.launch {
             try {
-                val snapshot = withContext(Dispatchers.Default) {
+                val incoming = withContext(Dispatchers.Default) {
                     VaultBackupCrypto.decryptSnapshot(rawBytes, passphrase)
                 }
-                diagnosticsBundleFlow.value = diagnosticsBundleFlow.value.copy(pendingRestoreSnapshot = snapshot)
+                val current = repository.exportVaultSnapshot()
+                val defaultPolicy = VaultMergeConflictPolicy.PREFER_NEWER_OR_LOCAL
+                val initialPlan = withContext(Dispatchers.Default) {
+                    VaultMergeEngine.merge(current, incoming, defaultPolicy)
+                }
+                val defaultMode = if (current.totalRecordCount > 0) {
+                    VaultRestoreMode.INTELLIGENT_MERGE
+                } else {
+                    VaultRestoreMode.REPLACE_ALL
+                }
+                diagnosticsBundleFlow.value = diagnosticsBundleFlow.value.copy(
+                    pendingRestorePreview = PendingRestorePreview(
+                        incomingSnapshot = incoming,
+                        currentSnapshot = current,
+                        mergePlan = initialPlan,
+                        selectedMode = defaultMode,
+                        conflictPolicy = defaultPolicy
+                    )
+                )
             } catch (e: Exception) {
                 statusMessage.value = "Restore rejected: ${e.message ?: "invalid passphrase or tampered archive"}"
             } finally {
@@ -487,20 +525,65 @@ class WhimSafeViewModel(
         }
     }
 
-    /** Atomically commits the staged `.whimsafe` snapshot into SQLCipher & Tink preferences (#16). */
+    /** Switches the staged restore preview between Intelligent Merge and full Replace Vault. */
+    fun setPendingRestoreMode(mode: VaultRestoreMode) {
+        val preview = diagnosticsBundleFlow.value.pendingRestorePreview ?: return
+        diagnosticsBundleFlow.value = diagnosticsBundleFlow.value.copy(
+            pendingRestorePreview = preview.copy(selectedMode = mode)
+        )
+    }
+
+    /** Updates the Intelligent Merge conflict tie-breaker and recomputes the live merge preview. */
+    fun setPendingRestoreConflictPolicy(policy: VaultMergeConflictPolicy) {
+        val preview = diagnosticsBundleFlow.value.pendingRestorePreview ?: return
+        if (preview.conflictPolicy == policy) return
+        viewModelScope.launch {
+            val recomputed = withContext(Dispatchers.Default) {
+                VaultMergeEngine.merge(preview.currentSnapshot, preview.incomingSnapshot, policy)
+            }
+            val latest = diagnosticsBundleFlow.value.pendingRestorePreview ?: return@launch
+            diagnosticsBundleFlow.value = diagnosticsBundleFlow.value.copy(
+                pendingRestorePreview = latest.copy(
+                    conflictPolicy = policy,
+                    mergePlan = recomputed
+                )
+            )
+        }
+    }
+
+    /**
+     * Atomically commits the staged `.whimsafe` restore into SQLCipher & Tink preferences (#16).
+     * When [VaultRestoreMode.INTELLIGENT_MERGE] is selected, re-merges against a fresh read of the
+     * live vault right before commit so concurrent edits made while the dialog was open are preserved.
+     */
     fun confirmPendingRestore() {
-        val snapshot = diagnosticsBundleFlow.value.pendingRestoreSnapshot ?: return
-        diagnosticsBundleFlow.value = diagnosticsBundleFlow.value.copy(pendingRestoreSnapshot = null)
+        val preview = diagnosticsBundleFlow.value.pendingRestorePreview ?: return
+        diagnosticsBundleFlow.value = diagnosticsBundleFlow.value.copy(pendingRestorePreview = null)
         viewModelScope.launch {
             invalidateUndoState()
-            repository.restoreFromSnapshot(snapshot)
-            computeVaultIntegrityChecksum()
-            statusMessage.value = "Restored vault (${snapshot.recordCountsSummary()})"
+            when (preview.selectedMode) {
+                VaultRestoreMode.INTELLIGENT_MERGE -> {
+                    val freshCurrent = repository.exportVaultSnapshot()
+                    val finalPlan = withContext(Dispatchers.Default) {
+                        VaultMergeEngine.merge(freshCurrent, preview.incomingSnapshot, preview.conflictPolicy)
+                    }
+                    repository.restoreFromSnapshot(finalPlan.mergedSnapshot)
+                    computeVaultIntegrityChecksum()
+                    statusMessage.value =
+                        "Merged backup (+${finalPlan.totalAdded} added, ${finalPlan.totalMerged} merged, ${finalPlan.totalDuplicatesSkipped} skipped)"
+                }
+
+                VaultRestoreMode.REPLACE_ALL -> {
+                    repository.restoreFromSnapshot(preview.incomingSnapshot)
+                    computeVaultIntegrityChecksum()
+                    statusMessage.value = "Restored vault (${preview.incomingSnapshot.recordCountsSummary()})"
+                }
+            }
         }
     }
 
     fun dismissPendingRestore() {
-        diagnosticsBundleFlow.value = diagnosticsBundleFlow.value.copy(pendingRestoreSnapshot = null)
+        diagnosticsBundleFlow.value = diagnosticsBundleFlow.value.copy(pendingRestorePreview = null)
     }
 
     /**
