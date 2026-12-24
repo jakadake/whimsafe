@@ -10,9 +10,13 @@ import com.whimsafe.shared.model.SharedCoolOffItem
 import com.whimsafe.shared.model.SharedCoolOffStatus
 import com.whimsafe.shared.model.SharedDebt
 import com.whimsafe.shared.model.SharedFinanceSettings
+import com.whimsafe.shared.model.SharedImpulseDecision
 import com.whimsafe.shared.model.SharedMerchantRule
 import com.whimsafe.shared.model.SharedRecurringBill
 import com.whimsafe.shared.model.SharedSavingsGoal
+import com.whimsafe.shared.model.SharedTransaction
+import com.whimsafe.shared.model.SharedTransactionSource
+import com.whimsafe.shared.model.SharedTransactionType
 
 /**
  * Thin Android Room <-> `:shared` pure-Kotlin DTO mappers (Joinery Method boundary).
@@ -168,4 +172,96 @@ fun UserFinanceSettings.toShared(): SharedFinanceSettings = SharedFinanceSetting
     monthlyNetIncomeCents = monthlyNetIncomeCents,
     daysUntilNextPayday = daysUntilNextPayday,
     safetyCushionCents = safetyCushionCents
+)
+
+fun SharedRecurringBill.toEntity(): RecurringBillEntity = RecurringBillEntity(
+    id = id,
+    name = name,
+    amountCents = amountCents,
+    dueDayOfMonth = dueDayOfMonth,
+    accountId = accountId,
+    isPaidThisCycle = isPaidThisCycle,
+    isAutoPay = isAutoPay,
+    matchPattern = matchPattern,
+    amountTolerancePercent = amountTolerancePercent,
+    exampleTransactionId = exampleTransactionId,
+    lastAutoMatchedEpochMs = lastAutoMatchedEpochMs
+)
+
+fun TransactionType.toShared(): SharedTransactionType = when (this) {
+    TransactionType.EXPENSE -> SharedTransactionType.EXPENSE
+    TransactionType.INCOME -> SharedTransactionType.INCOME
+    TransactionType.DEBT_PAYMENT -> SharedTransactionType.DEBT_PAYMENT
+    TransactionType.TRANSFER -> SharedTransactionType.TRANSFER
+}
+
+fun SharedTransactionType.toEntity(): TransactionType = when (this) {
+    SharedTransactionType.EXPENSE -> TransactionType.EXPENSE
+    SharedTransactionType.INCOME -> TransactionType.INCOME
+    SharedTransactionType.DEBT_PAYMENT -> TransactionType.DEBT_PAYMENT
+    SharedTransactionType.TRANSFER -> TransactionType.TRANSFER
+}
+
+fun TransactionSource.toShared(): SharedTransactionSource = when (this) {
+    TransactionSource.MANUAL_WHIM -> SharedTransactionSource.MANUAL_WHIM
+    TransactionSource.IMPORTED_STATEMENT -> SharedTransactionSource.IMPORTED_STATEMENT
+    TransactionSource.RECONCILED_WHIM -> SharedTransactionSource.RECONCILED_WHIM
+    TransactionSource.SYSTEM -> SharedTransactionSource.SYSTEM
+}
+
+fun SharedTransactionSource.toEntity(): TransactionSource = when (this) {
+    SharedTransactionSource.MANUAL_WHIM -> TransactionSource.MANUAL_WHIM
+    SharedTransactionSource.IMPORTED_STATEMENT -> TransactionSource.IMPORTED_STATEMENT
+    SharedTransactionSource.RECONCILED_WHIM -> TransactionSource.RECONCILED_WHIM
+    SharedTransactionSource.SYSTEM -> TransactionSource.SYSTEM
+}
+
+fun TransactionEntity.toShared(): SharedTransaction = SharedTransaction(
+    id = id,
+    accountId = accountId,
+    merchant = merchant,
+    category = category,
+    amountCents = amountCents,
+    type = type.toShared(),
+    isFrivolous = isFrivolous,
+    note = note,
+    epochMs = epochMs,
+    source = source.toShared(),
+    isReconciled = isReconciled,
+    originalWhimAmountCents = originalWhimAmountCents,
+    importFingerprint = importFingerprint
+)
+
+fun SharedTransaction.toEntity(): TransactionEntity = TransactionEntity(
+    id = id,
+    accountId = accountId,
+    merchant = merchant,
+    category = category,
+    amountCents = amountCents,
+    type = type.toEntity(),
+    isFrivolous = isFrivolous,
+    note = note,
+    epochMs = epochMs,
+    source = source.toEntity(),
+    isReconciled = isReconciled,
+    originalWhimAmountCents = originalWhimAmountCents,
+    importFingerprint = importFingerprint
+)
+
+fun ImpulseDecisionEntity.toShared(): SharedImpulseDecision = SharedImpulseDecision(
+    id = id,
+    itemName = itemName,
+    amountCents = amountCents,
+    skippedAndSaved = skippedAndSaved,
+    recommendedAccount = recommendedAccount,
+    epochMs = epochMs
+)
+
+fun SharedImpulseDecision.toEntity(): ImpulseDecisionEntity = ImpulseDecisionEntity(
+    id = id,
+    itemName = itemName,
+    amountCents = amountCents,
+    skippedAndSaved = skippedAndSaved,
+    recommendedAccount = recommendedAccount,
+    epochMs = epochMs
 )

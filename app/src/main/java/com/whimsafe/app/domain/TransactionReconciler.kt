@@ -210,19 +210,6 @@ object TransactionReconciler {
      * Computes merchant similarity in `0.0..1.0` after POS prefix normalization.
      * Substring containment (e.g., `"corner cafe"` inside `"sq corner cafe downtown"`) yields >= 0.85.
      */
-    fun computeMerchantSimilarity(a: String, b: String): Double {
-        val normA = MerchantDictionaryEngine.normalizeMerchant(a)
-        val normB = MerchantDictionaryEngine.normalizeMerchant(b)
-        if (normA.isBlank() || normB.isBlank()) return 0.0
-        if (normA == normB) return 1.0
-        if (normA.length >= 3 && normB.contains(normA)) return 0.88
-        if (normB.length >= 3 && normA.contains(normB)) return 0.88
-
-        val tokensA = normA.split(" ").filter { it.length >= 2 }.toSet()
-        val tokensB = normB.split(" ").filter { it.length >= 2 }.toSet()
-        if (tokensA.isEmpty() || tokensB.isEmpty()) return 0.0
-        val intersection = tokensA.intersect(tokensB).size
-        val union = tokensA.union(tokensB).size
-        return intersection.toDouble() / union.toDouble()
-    }
+    fun computeMerchantSimilarity(a: String, b: String): Double =
+        com.whimsafe.shared.domain.MerchantDictionaryEngine.computeMerchantSimilarity(a, b)
 }

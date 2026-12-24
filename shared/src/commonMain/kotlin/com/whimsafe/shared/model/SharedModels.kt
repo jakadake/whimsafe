@@ -135,3 +135,42 @@ data class SharedFinanceSettings(
     val daysUntilNextPayday: Int = 9,
     val safetyCushionCents: Long = 20_000L
 )
+
+enum class SharedTransactionType {
+    EXPENSE,
+    INCOME,
+    DEBT_PAYMENT,
+    TRANSFER
+}
+
+enum class SharedTransactionSource {
+    MANUAL_WHIM,
+    IMPORTED_STATEMENT,
+    RECONCILED_WHIM,
+    SYSTEM
+}
+
+data class SharedTransaction(
+    val id: Long = 0L,
+    val accountId: Long,
+    val merchant: String,
+    val category: String,
+    val amountCents: Long,
+    val type: SharedTransactionType,
+    val isFrivolous: Boolean = false,
+    val note: String = "",
+    val epochMs: Long = 0L,
+    val source: SharedTransactionSource = SharedTransactionSource.MANUAL_WHIM,
+    val isReconciled: Boolean = false,
+    val originalWhimAmountCents: Long? = null,
+    val importFingerprint: String = ""
+)
+
+data class SharedImpulseDecision(
+    val id: Long = 0L,
+    val itemName: String,
+    val amountCents: Long,
+    val skippedAndSaved: Boolean,
+    val recommendedAccount: String,
+    val epochMs: Long = 0L
+)

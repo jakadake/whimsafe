@@ -8,6 +8,8 @@ import com.whimsafe.app.data.local.DebtEntity
 import com.whimsafe.app.data.local.RecurringBillEntity
 import com.whimsafe.app.data.local.SavingsGoalEntity
 import com.whimsafe.app.data.local.UserFinanceSettings
+import com.whimsafe.app.data.local.toShared
+import com.whimsafe.shared.domain.CycleResetEngine as SharedCycleResetEngine
 
 /**
  * Immutable intermediate preview shown to the user BEFORE confirming "Start New Month / Reset Cycle"
@@ -37,17 +39,7 @@ data class CycleResetPreview(
 }
 
 /**
- * Pure-Kotlin simulation engine for One-Tap Monthly Cycle Reset (Phase 2 #3).
- *
- * What a cycle reset touches (atomically in [com.whimsafe.app.data.repository.FinanceRepository.resetMonthlyCycle]):
- * 1. `RecurringBillEntity.isPaidThisCycle` -> `false`
- * 2. `DebtEntity.isPaidThisCycle` -> `false`
- * 3. `BudgetCategoryEntity.spentThisMonthCents` -> `0L`
- * 4. `SavingsGoalEntity.contributedThisCycleCents` -> `0L`
- *
- * What a cycle reset NEVER touches:
- * - Account balances, historical transactions, cumulative `SavingsGoalEntity.currentSavedCents`,
- *   debt principal balances, or Cool-Off Wishlist items.
+ * Android Room-facing adapter delegating One-Tap Monthly Cycle Reset preview math to `:shared`.
  */
 object CycleResetEngine {
 
@@ -59,38 +51,23 @@ object CycleResetEngine {
         savingsGoals: List<SavingsGoalEntity>,
         settings: UserFinanceSettings
     ): CycleResetPreview {
-        val currentBreakdown = WhimBalanceCalculator.calculate(
-            accounts = accounts,
-            bills = bills,
-            debts = debts,
-            budgets = budgets,
-            settings = settings,
-            savingsGoals = savingsGoals
+        val shared = SharedCycleResetEngine.buildPreview(
+            accounts = accounts.map { it.toShared() },
+            bills = bills.map { it.toShared() },
+            debts = debts.map { it.toShared() },
+            budgets = budgets.map { it.toShared() },
+            savingsGoals = savingsGoals.map { it.toShared() },
+            settings = settings.toShared()
         )
-
-        val resetBills = bills.map { it.copy(isPaidThisCycle = false) }
-        val resetDebts = debts.map { it.copy(isPaidThisCycle = false) }
-        val resetBudgets = budgets.map { it.copy(spentThisMonthCents = 0L) }
-        val resetGoals = savingsGoals.map { it.copy(contributedThisCycleCents = 0L) }
-
-        val projectedBreakdown = WhimBalanceCalculator.calculate(
-            accounts = accounts,
-            bills = resetBills,
-            debts = resetDebts,
-            budgets = resetBudgets,
-            settings = settings,
-            savingsGoals = resetGoals
-        )
-
         return CycleResetPreview(
-            paidBillsToReset = bills.count { it.isPaidThisCycle },
-            paidDebtsToReset = debts.count { it.isPaidThisCycle },
-            budgetsWithSpendToReset = budgets.count { it.spentThisMonthCents > 0L },
-            totalBudgetSpendClearedCents = budgets.sumOf { it.spentThisMonthCents.coerceAtLeast(0L) },
-            goalsWithCycleContribToReset = savingsGoals.count { it.contributedThisCycleCents > 0L },
-            totalGoalCycleContribClearedCents = savingsGoals.sumOf { it.contributedThisCycleCents.coerceAtLeast(0L) },
-            currentWhimBalanceCents = currentBreakdown.safeToSpendWhimCents,
-            projectedWhimBalanceCents = projectedBreakdown.safeToSpendWhimCents
+            paidBillsToReset = shared.paidBillsToReset,
+            paidDebtsToReset = shared.paidDebtsToReset,
+            budgetsWithSpendToReset = shared.budgetsWithSpendToReset,
+            totalBudgetSpendClearedCents = shared.totalBudgetSpendClearedCents,
+            goalsWithCycleContribToReset = shared.goalsWithCycleContribToReset,
+            totalGoalCycleContribClearedCents = shared.totalGoalCycleContribClearedCents,
+            currentWhimBalanceCents = shared.currentWhimBalanceCents,
+            projectedWhimBalanceCents = shared.projectedWhimBalanceCents
         )
     }
 }
