@@ -40,6 +40,7 @@ object VaultBackupCrypto {
         return null
     }
 
+    @Throws(IllegalArgumentException::class, VaultSecurityException::class)
     fun encryptSnapshot(snapshot: SharedVaultSnapshot, passphrase: CharArray): ByteArray {
         validatePassphrase(passphrase)?.let { throw IllegalArgumentException(it) }
 
@@ -68,6 +69,7 @@ object VaultBackupCrypto {
         }
     }
 
+    @Throws(VaultSecurityException::class)
     fun decryptSnapshot(containerBytes: ByteArray, passphrase: CharArray): SharedVaultSnapshot {
         if (containerBytes.size < HEADER_TOTAL_BYTES + 16 || containerBytes.size > MAX_BACKUP_BYTES) {
             throw VaultSecurityException("Invalid or oversized .whimsafe archive.")

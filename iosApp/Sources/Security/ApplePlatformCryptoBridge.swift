@@ -212,39 +212,3 @@ public final class ApplePlatformCryptoBridge: NSObject, PlatformCryptoDelegate {
         return output.toKotlinByteArray()
     }
 }
-
-private extension KotlinByteArray {
-    func toData() -> Data {
-        var bytes = [UInt8](repeating: 0, count: Int(size))
-        for i in 0..<size {
-            bytes[Int(i)] = UInt8(bitPattern: get(index: i))
-        }
-        return Data(bytes)
-    }
-}
-
-private extension Data {
-    func toKotlinByteArray() -> KotlinByteArray {
-        let arr = KotlinByteArray(size: Int32(count))
-        withUnsafeBytes { raw in
-            guard let ptr = raw.bindMemory(to: Int8.self).baseAddress else { return }
-            for i in 0..<count {
-                arr.set(index: Int32(i), value: ptr[i])
-            }
-        }
-        return arr
-    }
-}
-
-private extension KotlinCharArray {
-    func toString() -> String {
-        var scalars = String.UnicodeScalarView()
-        scalars.reserveCapacity(Int(size))
-        for i in 0..<size {
-            if let scalar = UnicodeScalar(Int(get(index: i))) {
-                scalars.append(scalar)
-            }
-        }
-        return String(scalars)
-    }
-}

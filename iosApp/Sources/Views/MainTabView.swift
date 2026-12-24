@@ -5,6 +5,7 @@ import SwiftUI
 struct MainTabView: View {
     @EnvironmentObject private var appState: WhimSafeAppState
     @EnvironmentObject private var lockManager: BiometricLockManager
+    @State private var showVaultSheet: Bool = false
 
     var body: some View {
         TabView {
@@ -44,11 +45,22 @@ struct MainTabView: View {
             .tabItem { Label("Local AI", systemImage: "sparkles") }
         }
         .tint(WhimSafeTheme.electricCyan)
+        .sheet(isPresented: $showVaultSheet) {
+            VaultProfileSheet()
+                .environmentObject(appState)
+        }
     }
 
     @ToolbarContentBuilder
     private var sharedToolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
+            Button {
+                showVaultSheet = true
+            } label: {
+                Image(systemName: "person.crop.circle")
+            }
+            .accessibilityLabel("Vault and Profile")
+
             Button {
                 appState.privacyMasked.toggle()
             } label: {
