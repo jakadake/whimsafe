@@ -18,11 +18,18 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
+      - name: Zero-Network Static Audit (iOS)
+        run: |
+          if grep -rnE 'URLSession|NSURLConnection|NWConnection' iosApp/Sources/; then
+            echo "ERROR: Forbidden network API detected in iosApp/Sources/"
+            exit 1
+          fi
+          echo "ZERO_NETWORK_IOS=VERIFIED"
       - name: Run :shared JVM tests & :app Android unit tests
         run: ./gradlew :shared:jvmTest :app:testDebugUnitTest :app:lintDebug --stacktrace
 
-  ios-xcframework-build:
-    name: Build WhimSafeCore.xcframework (macOS)
+  ios-xcframework-and-swiftui-build:
+    name: Build WhimSafeCore.xcframework & SwiftUI App (macOS)
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -35,3 +42,8 @@ jobs:
         run: ./gradlew :shared:assembleWhimSafeCoreDebugXCFramework --stacktrace
       - name: Verify XCFramework artifact exists
         run: ls -la shared/build/XCFrameworks/debug/WhimSafeCore.xcframework
+      - name: Generate Xcode project with XcodeGen & build iOS Simulator
+        run: |
+          brew install xcodegen
+          cd iosApp && xcodegen generate
+          xcodebuild -project WhimSafe.xcodeproj -scheme WhimSafe -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
