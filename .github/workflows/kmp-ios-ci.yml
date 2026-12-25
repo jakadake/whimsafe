@@ -6,6 +6,11 @@ on:
     branches: [main, "ios-*"]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   shared-jvm-and-android:
@@ -32,7 +37,8 @@ jobs:
 
   ios-xcframework-and-swiftui-build:
     name: Build WhimSafeCore.xcframework & SwiftUI App (macOS)
-    runs-on: macos-15
+    runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
