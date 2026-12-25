@@ -26,7 +26,9 @@ jobs:
           fi
           echo "ZERO_NETWORK_IOS=VERIFIED"
       - name: Run :shared JVM tests & :app Android unit tests
-        run: ./gradlew :shared:jvmTest :app:testDebugUnitTest :app:lintDebug --stacktrace
+        run: |
+          chmod +x gradlew
+          ./gradlew :shared:jvmTest :app:testDebugUnitTest :app:lintDebug --stacktrace
 
   ios-xcframework-and-swiftui-build:
     name: Build WhimSafeCore.xcframework & SwiftUI App (macOS)
@@ -39,7 +41,9 @@ jobs:
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
       - name: Assemble WhimSafeCore XCFramework (Debug)
-        run: ./gradlew :shared:assembleWhimSafeCoreDebugXCFramework --stacktrace
+        run: |
+          chmod +x gradlew
+          ./gradlew :shared:assembleWhimSafeCoreDebugXCFramework --stacktrace
       - name: Verify XCFramework artifact exists
         run: ls -la shared/build/XCFrameworks/debug/WhimSafeCore.xcframework
       - name: Generate Xcode project with XcodeGen & build iOS Simulator (arm64)
