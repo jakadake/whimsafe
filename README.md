@@ -1,18 +1,36 @@
 <!-- Copyright (c) 2026 Jacob Haapoja. Created 2026-12-03. All rights reserved. -->
-# WhimSafe — Local-First, Encrypted Android Personal Finance & Impulse-Buy Guard
+# WhimSafe — Local-First, Encrypted Personal Finance & Impulse-Buy Guard
 
-![Release](https://img.shields.io/badge/Release-v3.0.0--alpha3-22D3EE?style=flat-square)
-![Platform](https://img.shields.io/badge/Platform-Android%20(API%2026%2B)-0B1D3A?style=flat-square)
-![Kotlin](https://img.shields.io/badge/Kotlin-2.3.21-7F52FF?style=flat-square)
-![JDK](https://img.shields.io/badge/JDK-21%20LTS-ED8B00?style=flat-square)
-![UI](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square)
-![Encryption](https://img.shields.io/badge/Vault-SQLCipher%204.20%20%2B%20Tink%201.24-059669?style=flat-square)
+[![Release](https://img.shields.io/badge/Release-v3.0.0--alpha3-22D3EE?style=flat-square)](https://github.com/jakadake/whimsafe/releases/tag/v3.0.0-alpha3)
+[![Android CI](https://github.com/jakadake/whimsafe/actions/workflows/android-ci.yml/badge.svg?branch=main)](https://github.com/jakadake/whimsafe/actions/workflows/android-ci.yml)
+[![KMP & iOS CI](https://github.com/jakadake/whimsafe/actions/workflows/kmp-ios-ci.yml/badge.svg?branch=main)](https://github.com/jakadake/whimsafe/actions/workflows/kmp-ios-ci.yml)
+![Platform](https://img.shields.io/badge/Platform-Android%20(API%2026%2B)%20%7C%20iOS%20Alpha-0B1D3A?style=flat-square)
+![Kotlin](https://img.shields.io/badge/Kotlin%20Multiplatform-2.3.21-7F52FF?style=flat-square)
+![Encryption](https://img.shields.io/badge/Vault-SQLCipher%204.20%20%2B%20Tink%201.24%20%2B%20Keychain-059669?style=flat-square)
 ![Network](https://img.shields.io/badge/Internet%20Permission-ZERO%20(Offline--Only)-10B981?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-slate?style=flat-square)
 
-**WhimSafe** (`v3.0.0-alpha3`) is a 100% local-first, hardware-encrypted Android personal finance and impulse-buy guard application. It aggregates your checking, savings, cash, and credit accounts into a real-time **Safe-to-Spend ("Whim Balance")** dashboard so you know instantly what you can spend guilt-free — and which account to use — while keeping bills, reserves, debt minimums, and savings goals untouchable.
+**WhimSafe** (`v3.0.0-alpha3`) is a 100% local-first, hardware-encrypted personal finance and impulse-buy guard (Android production alpha + Kotlin Multiplatform `:shared` core + SwiftUI `iosApp/` alpha draft). It aggregates your checking, savings, cash, and credit accounts into a real-time **Safe-to-Spend ("Whim Balance")** dashboard so you know instantly what you can spend guilt-free — and which account to use — while keeping bills, reserves, debt minimums, and savings goals untouchable.
 
-> **Zero Cloud / Zero Network Permission:** The Alpha Phase 3 release APK explicitly strips `INTERNET` and `ACCESS_NETWORK_STATE` (even from transitive AI SDKs) via `tools:node="remove"`, verified by `aapt2 dump permissions`.
+> **Zero Cloud / Zero Network Permission:** The Alpha Phase 3 release APK explicitly strips `INTERNET` and `ACCESS_NETWORK_STATE` (even from transitive AI SDKs) via `tools:node="remove"`, verified by `aapt2 dump permissions`. The iOS SwiftUI shell enforces zero `URLSession` / `NWConnection` APIs via static CI audit.
+
+---
+
+## Direct Download for Android (Manual Install on Pixel / Android 8+)
+
+- **Direct Signed APK Download (`v3.0.0-alpha3`, 16 KB page-aligned for Pixel 10 Pro XL / Android 15+/16+):**  
+  **[Download `WhimSafe-v3.0.0-alpha3-Pixel10ProXL-signed.apk`](https://github.com/jakadake/whimsafe/releases/download/v3.0.0-alpha3/WhimSafe-v3.0.0-alpha3-Pixel10ProXL-signed.apk)**
+- **Full Release Page (APK + SHA-256 Checksums + QA PDF + Source Archive):**  
+  **[View `v3.0.0-alpha3` Release](https://github.com/jakadake/whimsafe/releases/tag/v3.0.0-alpha3)**
+- **APK SHA-256:** `46930097ab2c3177b48049326173d876fbc3719f1ba2fdce05c1720e269b6cd4` (`v2 + v3` signed • **zero** network permissions)
+
+### Manual Install Steps on Pixel
+1. Open this page on your Pixel phone and tap **[Download `WhimSafe-v3.0.0-alpha3-Pixel10ProXL-signed.apk`](https://github.com/jakadake/whimsafe/releases/download/v3.0.0-alpha3/WhimSafe-v3.0.0-alpha3-Pixel10ProXL-signed.apk)**.
+2. Tap the downloaded APK in your browser notification or the Pixel **Files** app.
+3. If prompted *"For your security, your phone currently isn't allowed to install unknown apps from this source"*, tap **Settings → Allow from this source**, navigate back, and tap **Install**.
+4. Launch **WhimSafe** — you can tap **`Auto-Fill Test Profile`** during setup for quick alpha testing or enter your own offline data.
+
+> **iOS Status (Alpha Draft — Parked):** The `:shared` Kotlin Multiplatform core (`WhimSafeCore.xcframework`) and native SwiftUI shell (`iosApp/`) compile in GitHub Actions (`macos-latest`) and run on iOS Simulator, sharing `WHMSF01` `.whimsafe` backup/merge parity with Android. iOS feature work is parked until Apple test users onboard.
 
 ---
 
@@ -83,6 +101,8 @@
 - [Local AI Setup Guide](docs/LOCAL_AI_SETUP.md)
 - [Version History & Release Notes](docs/VERSION_HISTORY.md)
 - [Alpha Phase 3 QA Report (PDF)](docs/qa/WhimSafe-Alpha-Phase-3-QA-Report.pdf)
+- [iOS Cross-Platform Roadmap](docs/IOS_CROSS_PLATFORM_ROADMAP.md)
+- [iOS Readiness & Security Audit Report](docs/qa/WhimSafe-iOS-Readiness-Report.md)
 - [PII-Free Diagnostic Benchmark Report](docs/qa/WhimSafe-Diagnostic-Benchmark-Report.md)
 - [The Joinery Method Guide](JOINERY.md)
 - [License (MIT)](LICENSE)
